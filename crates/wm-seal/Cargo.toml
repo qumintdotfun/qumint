@@ -1,0 +1,17 @@
+[package]
+name = "wm-seal"
+version = "0.1.0"
+edition = "2021"
+description = "Qumint seal keys: one backup seed derives every seal; SpendGuard makes sure each seal signs once."
+license = "Apache-2.0"
+
+[dependencies]
+wm-msg = { path = "../wm-msg" }
+solana-winternitz = { version = "=0.3.0", features = ["sign"] }
+hkdf = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+getrandom = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

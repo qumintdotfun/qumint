@@ -1,0 +1,37 @@
+[package]
+name = "wintermint"
+version = "0.1.0"
+edition = "2021"
+description = "Qumint: sealed NFTs on Solana. Frozen forever; only the seal moves them. Experimental, not audited."
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "wintermint"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = { version = "=1.2.2", features = ["init-if-needed"] }
+mpl-core = "=0.12.1"
+solana-winternitz = "=0.3.0"
+wm-msg = { path = "../../crates/wm-msg" }
+solana-sha256-hasher = "3.1.0"
+
+[dev-dependencies]
+wm-seal = { path = "../../crates/wm-seal" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+[target.'cfg(not(target_os = "solana"))'.dependencies]
+solana-sha256-hasher = { version = "3.1.0", features = ["sha2"] }

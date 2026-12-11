@@ -1,0 +1,23 @@
+[package]
+name = "qumint-seal-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "Qumint seal keys for the browser (wm-seal compiled to WebAssembly). Experimental."
+license = "Apache-2.0"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wm-seal = { path = "../../crates/wm-seal" }
+wm-msg = { path = "../../crates/wm-msg" }
+wasm-bindgen = "0.2"
+getrandom = { version = "0.2", features = ["js"] }
+getrandom3 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+bip39 = { version = "2", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = "s"
+lto = true

@@ -1,0 +1,6 @@
+Contact: mailto:dev@qumint.fun
+Contact: https://x.com/qumintdotfun
+Expires: 2027-12-31T23:59:00.000Z
+Preferred-Languages: en
+Canonical: https://qumint.fun/.well-known/security.txt
+Policy: https://qumint.fun/#/bug

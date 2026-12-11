@@ -1,0 +1,27 @@
+[package]
+name = "qumint-prove"
+version = "0.1.0"
+edition = "2021"
+description = "Runs the Qumint devnet must-prove checks against a deployed program. Experimental."
+license = "Apache-2.0"
+
+# Its own workspace, so its client crates never change the program's Cargo.lock.
+[workspace]
+
+[dependencies]
+wm-seal = { path = "../../crates/wm-seal" }
+wm-msg = { path = "../../crates/wm-msg" }
+mpl-core = "=0.12.1"
+solana-program = "3"
+solana-rpc-client = "4.4"
+solana-keypair = "4"
+solana-signer = "4"
+solana-transaction = "5"
+solana-message = "5"
+solana-instruction = "4"
+solana-pubkey = "4"
+solana-commitment-config = "3"
+sha2 = "0.10"
+bincode = "1.3"
+serde_json = "1"
+base64 = "0.22"

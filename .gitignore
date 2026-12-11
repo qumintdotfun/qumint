@@ -1,0 +1,13 @@
+target/
+node_modules/
+dist/
+.anchor/
+test-ledger/
+# keys and local state: never commit
+*-keypair.json
+id.json
+*.key
+*.env
+.env*
+seed.txt
+spent.log

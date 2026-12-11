@@ -1,0 +1,24 @@
+{
+  "name": "qumint-site",
+  "version": "1.0.0",
+  "description": "Qumint web client",
+  "scripts": {
+    "build": "sh build.sh",
+    "test": "node test/node-check.mjs"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@ardrive/turbo-sdk": "^2.2.0",
+    "@solana/web3.js": "^1.99.0",
+    "@wallet-standard/app": "^1.1.1",
+    "buffer": "^6.0.3",
+    "esbuild": "^0.28.2"
+  },
+  "devDependencies": {
+    "crypto-browserify": "^3.12.1",
+    "events": "^3.3.0",
+    "process": "^0.11.10",
+    "stream-browserify": "^3.0.0"
+  },
+  "private": true
+}

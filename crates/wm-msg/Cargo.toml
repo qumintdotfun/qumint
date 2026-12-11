@@ -1,0 +1,13 @@
+[package]
+name = "wm-msg"
+version = "0.1.0"
+edition = "2021"
+description = "Qumint: the exact bytes a seal signs. Shared by the program and every client."
+license = "Apache-2.0"
+
+[dependencies]
+solana-sha256-hasher = "3.1.0"
+
+# Off-chain (host) builds hash in software; on-chain builds use the sha256 syscall.
+[target.'cfg(not(target_os = "solana"))'.dependencies]
+solana-sha256-hasher = { version = "3.1.0", features = ["sha2"] }

@@ -1,0 +1,14 @@
+[toolchain]
+anchor_version = "1.2.2"
+solana_version = "4.4.2"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.mainnet]
+wintermint = "A4qiiHiNFffqmD4bJxNVKNrPnUkARqVoE1jG4RGEuLoZ"
+
+[provider]
+cluster = "mainnet"
+wallet = "~/.config/solana/id.json"
