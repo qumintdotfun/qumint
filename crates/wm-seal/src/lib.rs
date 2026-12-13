@@ -23,7 +23,7 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use solana_winternitz::hazmat::SecretKey;
 use solana_winternitz::{SigningError, PUBLIC_KEY_LEN, SIGNATURE_LEN};
-use wm_msg::SealMessage;
+use wm_msg::{SealMessage, VaultMessage};
 
 pub use wm_msg;
 
@@ -107,21 +107,29 @@ impl Seed {
     /// Sign WITHOUT recording the spend. Only [`SpendGuard`] and tests should call this.
     /// Deterministic: the same seed and message always give the same signature.
     pub fn sign_unguarded(&self, msg: &SealMessage) -> Result<[u8; SIGNATURE_LEN], SigningError> {
-        let digest = msg.digest();
-        let key = self.secret(&msg.asset, msg.nonce);
+        self.sign_digest_unguarded(&msg.asset, msg.nonce, &msg.digest())
+    }
+
+    /// Same as [`Seed::sign_unguarded`], for a Seal Vault message (the vault address is the "asset").
+    pub fn sign_vault_unguarded(&self, msg: &VaultMessage) -> Result<[u8; SIGNATURE_LEN], SigningError> {
+        self.sign_digest_unguarded(&msg.vault, msg.nonce, &msg.digest())
+    }
+
+    fn sign_digest_unguarded(&self, asset: &[u8; 32], nonce: u64, digest: &[u8; 32]) -> Result<[u8; SIGNATURE_LEN], SigningError> {
+        let key = self.secret(asset, nonce);
         let mut salt_key = [0u8; 32];
         self.hkdf()
             .expand_multi_info(
-                &[b"salt", &msg.asset, &msg.nonce.to_le_bytes()],
+                &[b"salt", asset, &nonce.to_le_bytes()],
                 &mut salt_key,
             )
             .expect("32 bytes is within HKDF-SHA256's limit");
         let mut counter: u32 = 0;
-        let sig = key.sign_at(0, &digest, |buf: &mut [u8]| {
+        let sig = key.sign_at(0, digest, |buf: &mut [u8]| {
             // Salt candidate i = HMAC(salt_key, digest || i), truncated to the salt length.
             let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&salt_key)
                 .map_err(|_| SigningError::Corrupt)?;
-            mac.update(&digest);
+            mac.update(digest);
             mac.update(&counter.to_le_bytes());
             let out = mac.finalize().into_bytes();
             buf.copy_from_slice(out.get(..buf.len()).ok_or(SigningError::Corrupt)?);
@@ -135,6 +143,13 @@ impl Seed {
 
 /// Verify a seal signature over a message (host-side check; the program does the same on-chain).
 pub fn verify(seal: &[u8; PUBLIC_KEY_LEN], msg: &SealMessage, sig: &[u8; SIGNATURE_LEN]) -> bool {
+    let vk = solana_winternitz::VerifyingKey::from_bytes(seal);
+    let s = solana_winternitz::Signature::from_bytes(sig);
+    vk.verify(&msg.digest(), &s).is_ok()
+}
+
+/// Verify a vault seal signature.
+pub fn verify_vault(seal: &[u8; PUBLIC_KEY_LEN], msg: &VaultMessage, sig: &[u8; SIGNATURE_LEN]) -> bool {
     let vk = solana_winternitz::VerifyingKey::from_bytes(seal);
     let s = solana_winternitz::Signature::from_bytes(sig);
     vk.verify(&msg.digest(), &s).is_ok()
@@ -222,31 +237,29 @@ impl SpendGuard {
 
     /// Sign `msg` with `seal_key(asset, nonce)`, recording the spend first.
     /// Re-signing the exact same message returns the same signature.
-    pub fn sign(
-        &mut self,
-        seed: &Seed,
-        msg: &SealMessage,
-    ) -> Result<[u8; SIGNATURE_LEN], GuardError> {
-        let digest = msg.digest();
-        match self.spent_digest(&msg.asset, msg.nonce) {
-            Some(prev) if prev != digest => {
-                return Err(GuardError::AlreadySpent {
-                    asset: msg.asset,
-                    nonce: msg.nonce,
-                })
-            }
-            Some(_) => {} // exact retry: deterministic, safe
+    pub fn sign(&mut self, seed: &Seed, msg: &SealMessage) -> Result<[u8; SIGNATURE_LEN], GuardError> {
+        self.record(&msg.asset, msg.nonce, &msg.digest())?;
+        seed.sign_unguarded(msg).map_err(GuardError::Sign)
+    }
+
+    /// Sign a Seal Vault message with `seal_key(vault, nonce)`, recording the spend first.
+    pub fn sign_vault(&mut self, seed: &Seed, msg: &VaultMessage) -> Result<[u8; SIGNATURE_LEN], GuardError> {
+        self.record(&msg.vault, msg.nonce, &msg.digest())?;
+        seed.sign_vault_unguarded(msg).map_err(GuardError::Sign)
+    }
+
+    fn record(&mut self, asset: &[u8; 32], nonce: u64, digest: &[u8; 32]) -> Result<(), GuardError> {
+        match self.spent_digest(asset, nonce) {
+            Some(prev) if prev != *digest => Err(GuardError::AlreadySpent { asset: *asset, nonce }),
+            Some(_) => Ok(()), // exact retry: deterministic, safe
             None => {
-                let mut f = OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&self.path)?;
-                writeln!(f, "{} {} {}", hex(&msg.asset), msg.nonce, hex(&digest))?;
+                let mut f = OpenOptions::new().create(true).append(true).open(&self.path)?;
+                writeln!(f, "{} {} {}", hex(asset), nonce, hex(digest))?;
                 f.sync_all()?;
-                self.spent.insert((msg.asset, msg.nonce), digest);
+                self.spent.insert((*asset, nonce), *digest);
+                Ok(())
             }
         }
-        seed.sign_unguarded(msg).map_err(GuardError::Sign)
     }
 }
 
@@ -378,5 +391,25 @@ mod tests {
         let h = s.to_hex();
         assert_eq!(Seed::from_hex(&h).unwrap().to_hex(), h);
         assert!(Seed::from_hex("zz").is_none());
+    }
+
+    #[test]
+    fn vault_signatures_verify_and_are_guarded() {
+        use wm_msg::VaultAction;
+        let sd = seed();
+        let vault = [42u8; 32];
+        let m = VaultMessage { program_id: [7; 32], vault, nonce: 0,
+            action: VaultAction::Withdraw { amount: 5, recipient: [1; 32], next_seal: sd.seal_key(&vault, 1) } };
+        let sig = sd.sign_vault_unguarded(&m).unwrap();
+        assert!(verify_vault(&sd.seal_key(&vault, 0), &m, &sig));
+        assert!(!verify_vault(&sd.seal_key(&vault, 1), &m, &sig));
+        let dir = std::env::temp_dir().join(format!("wmv-{}", std::process::id()));
+        let _ = std::fs::remove_file(&dir);
+        let mut g = SpendGuard::open(&dir).unwrap();
+        assert_eq!(g.sign_vault(&sd, &m).unwrap(), sig);
+        assert_eq!(g.sign_vault(&sd, &m).unwrap(), sig, "exact retry is fine");
+        let other = VaultMessage { action: VaultAction::Withdraw { amount: 6, recipient: [1; 32], next_seal: sd.seal_key(&vault, 1) }, ..m };
+        assert!(matches!(g.sign_vault(&sd, &other), Err(GuardError::AlreadySpent { .. })));
+        let _ = std::fs::remove_file(&dir);
     }
 }

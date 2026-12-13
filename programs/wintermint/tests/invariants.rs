@@ -1,6 +1,7 @@
 //! Invariant tests: thousands of random cases per rule instead of a few hand-picked ones.
 //!
-//! Run with `cargo test` (they are part of the workspace). No new dependencies: the random numbers come from the small
+//! Run with `cargo test` (they are part of the workspace, so `qumint-mainnet.sh build`
+//! runs them too). No new dependencies: the random numbers come from the small
 //! generator below, with fixed seeds, so every run tests exactly the same cases and a
 //! failure can always be reproduced.
 //!
@@ -392,18 +393,19 @@ fn reveal_block_matches_a_plain_search() {
     }
 }
 
-/// Edge case: when the target slot was skipped and the next block is the one running
-/// `finalize_reveal`, the sysvar holds nothing at or after the target yet. The rule
-/// answers `None`, exactly as it does for "too old, dropped off". The handler guards
-/// this window with a separate TooEarly check (asserted below), so the predictable
-/// "late" shuffle can't be forced here.
+/// KNOWN ISSUE (see the findings note). When the target slot was skipped and the next
+/// block is the one running `finalize_reveal`, the sysvar holds nothing at or after the
+/// target yet. The rule answers `None`, exactly as it does for "too old, dropped off",
+/// so the handler falls back to the fixed "late" shuffle, which is knowable in advance,
+/// although a real block hash is one slot away. This test pins today's behaviour; when
+/// the rule learns to say "not yet", change the expectation.
 #[test]
 fn skipped_target_slot_waits_instead_of_reading_as_late() {
     let target = 105;
     let now_sees = slot_hashes(&[104, 103, 102]); // slot 105 was skipped; we are in slot 106
     let one_slot_later = slot_hashes(&[106, 104, 103, 102]);
     assert_eq!(block_hash_at_or_after(&now_sees, target), None);
-    // finalize_reveal refuses (TooEarly) while the newest recorded block is older than
+    // Fixed Dec 10: finalize_reveal refuses (TooEarly) while the newest recorded block is older than
     // the target, so the predictable "late" tag can't be used in this window.
     assert!(newest_slot(&now_sees).unwrap() < target, "finalize_reveal must say TooEarly here");
     assert!(newest_slot(&one_slot_later).unwrap() >= target);
@@ -472,7 +474,7 @@ fn allowlist_mint_fits_in_one_transaction() {
         allowlist_mint_size(0), allowlist_mint_size(1) - allowlist_mint_size(0), 1u64 << deepest);
     // A 4,096-wallet allowlist (12 steps) must fit with room for a priority-fee instruction (about 60 bytes).
     assert!(allowlist_mint_size(12) + 60 <= TX_LIMIT, "{} bytes", allowlist_mint_size(12));
-    // MAX_PROOF_LEN is 13 (8,192 wallets), so every proof the program accepts can be
+    // Fixed Dec 10: MAX_PROOF_LEN is 13 (8,192 wallets), so every proof the program accepts can be
     // sent, with room left for a priority-fee instruction.
     assert_eq!(MAX_PROOF_LEN, 13);
     assert_eq!(deepest, MAX_PROOF_LEN);

@@ -14,6 +14,10 @@ import * as GX from './generate.js';
 import * as RX from './rarpage.js';
 import { fileFromUri } from './rarity.js';
 import * as AL from './allowlist.js';
+import * as QT from './qtoken.js';
+import * as WHY from './why.js';
+const whyFlags = () => ({ setPrice: C.HAS_SET_PRICE, vault: QT.ON, gift: C.HAS_GIFT });
+import * as GF from './gift.js';
 
 const { PublicKey, Keypair } = C;
 const $ = (s, r = document) => r.querySelector(s);
@@ -195,9 +199,9 @@ function shell(main) {
   <div class="stack sm"><a href="#/" class="home" aria-label="qumint home">${LEAF('#A58FE0', 22)}<span class="wm" style="font-size:20px">qumint<span class="g">_</span></span></a>
     <p class="mut sm" style="max-width:320px">the sealed NFT launchpad on solana. every NFT is frozen on-chain and moved only by a one-time, hash-based seal.</p>
     <span class="pill" style="align-self:flex-start">live on ${C.NET}</span></div>
-  <div><h4>collect</h4><ul><li><a href="#/explore">explore launches</a></li><li><a href="#/market">market</a></li><li><a href="#/my">my NFTs</a></li><li><a href="#/creator">creator dashboard</a></li><li><a href="#/transfer">transfer</a></li><li><a href="#/flywheel">flywheel</a></li><li><a href="#/seed">seed backup</a></li></ul></div>
+  <div><h4>collect</h4><ul><li><a href="#/explore">explore launches</a></li><li><a href="#/market">market</a></li><li><a href="#/my">my NFTs</a></li><li><a href="#/creator">creator dashboard</a></li><li><a href="#/transfer">transfer</a></li>${C.HAS_GIFT ? '<li><a href="#/gift">send a gift</a></li>' : ''}<li><a href="#/flywheel">flywheel</a></li>${QT.ON ? '<li><a href="#/qumint">QUMINT vault</a></li>' : ''}<li><a href="#/seed">seed backup</a></li></ul></div>
   <div><h4>create</h4><ul><li><a href="#/launch">launch a collection</a></li><li><a href="#/generate">generate art from layers</a></li><li><a href="#/docs" data-scroll="d-create">creator guide</a></li><li><a href="#/docs" data-scroll="d-reveal">hidden reveal</a></li><li><a href="#/docs" data-scroll="d-fees">fees</a></li></ul></div>
-  <div><h4>qumint</h4><ul><li><a href="#/docs">docs</a></li><li><a href="https://x.com/qumintdotfun">x · @qumintdotfun</a></li><li><a href="#/bug">report a bug</a></li><li><a href="${C.explorerAddr(C.PROGRAM_ID.toBase58())}">program on ${C.NET}</a></li><li><span class="mut">built on solana</span></li><li><a href="#/token">QUMINT token</a></li></ul></div>
+  <div><h4>qumint</h4><ul><li><a href="#/why">why qumint</a></li><li><a href="#/docs">docs</a></li><li><a href="https://x.com/qumintdotfun">x · @qumintdotfun</a></li><li><a href="#/bug">report a bug</a></li><li><a href="${C.explorerAddr(C.PROGRAM_ID.toBase58())}">program on ${C.NET}</a></li><li><span class="mut">built on solana</span></li><li><a href="#/token">QUMINT token</a></li></ul></div>
 </div>
   <div class="terms2"><span style="letter-spacing:.08em;text-transform:uppercase;font-size:10.5px">terms</span><br>qumint runs on solana ${C.NET}. it is an experiment: the program and seal library are early software and have not been audited yet. only use amounts you can afford to lose. back up your seed: your 24 words are the only way to recover your seals, and nobody can restore them for you. sealed NFTs trade on the qumint market.</div>
 </footer>
@@ -231,6 +235,8 @@ const bpsPct = (b) => (Number(b) / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
 function errText(e) {
   const s = (e && (e.message || String(e))) || 'something went wrong';
   if (/0x1776|BadSignature/.test(s)) return 'the seal signature was rejected.';
+  if (/0x1788\b|MintLocked/.test(s)) return 'the QUMINT mint is already set.';
+  if (/0x178b\b|NotSoldOut/.test(s)) return 'QUMINT rewards start once the collection is sold out.';
   if (/0x1775|StaleNonce/.test(s)) return 'this NFT moved on since you loaded it. refresh and try again.';
   if (/0x1774\b|SoldOut/.test(s)) return 'this launch is sold out.';
   if (/0x1780\b|NothingToClaim/.test(s)) return 'nothing to claim yet.';
@@ -239,6 +245,7 @@ function errText(e) {
   if (/0x1783\b|NoCpi/.test(s)) return 'mints must come straight from a wallet.';
   if (/0x1784\b|NotOnAllowlist/.test(s)) return "this wallet isn't on the allowlist (or the list changed). refresh and try again.";
   if (/0x1785\b|AllowlistClosed/.test(s)) return 'the allowlist window is closed.';
+  if (/0x1787\b|PriceUnchanged/.test(s)) return 'the price can only go down. type a lower price.';
   if (/0x1786\b|StillMinting/.test(s)) return 'this collection is still minting. its rewards pool pays out once minting has finished.';
   if (/0x177e\b|TooEarly/.test(s)) return 'too early. wait a few seconds and try again.';
   if (/0x177f\b|RoyaltyTooLow/.test(s)) return 'the royalty is below the platform minimum.';
@@ -380,7 +387,7 @@ P.home = async () => {
 </section>`;
   const rest = `
 <section class="stack gapt">
-  <h2 class="wm">how it works</h2>
+  <div class="sechead"><h2 class="wm">how it works</h2><a class="b2 sm" href="#/why">what makes it different</a></div>
   <div class="cards3">
     <div class="card pad"><span class="g b">01</span><h3>creators launch</h3><p class="mut">set a name, price, supply and royalty, and upload your art: one image for an edition, or a folder of images and 1.json, 2.json… for a generative collection.</p></div>
     <div class="card pad"><span class="g b">02</span><h3>collectors mint sealed</h3><p class="mut">the collector's browser makes a backup seed. each NFT is minted frozen and guarded by seal #0, made from that seed.</p></div>
@@ -395,7 +402,7 @@ P.home = async () => {
       <li><span><strong>upload in the browser.</strong> <span class="mut">art goes to arweave for good, or to ipfs with your own pinning key. no command line.</span></span></li>
       <li><span><strong>fair generative drops.</strong> <span class="mut">hidden until reveal: a provenance hash locks the art order before the first mint, so nobody can snipe the rare ones.</span></span></li>
       <li><span><strong>royalties that are always paid.</strong> <span class="mut">the creator sets a royalty on resales, up to 25%, and keeps all of it. they can share any part with holders. sealed NFTs only trade here, so it's never skipped.</span></span></li>
-      <li><span><strong>nothing hidden.</strong> <span class="mut">name, art, price, supply and royalty are locked at launch. buyers see exactly what they get.</span></span></li>
+      <li><span><strong>nothing hidden.</strong> <span class="mut">name, art, ${C.HAS_SET_PRICE ? 'supply and royalty are locked at launch. only the creator can lower the price, it can never go up, and every change is on-chain' : 'price, supply and royalty are locked at launch'}. buyers see exactly what they get.</span></span></li>
     </ul>
     <div class="row"><a class="b1" href="#/launch">launch a collection</a><a class="b2" href="#/docs" data-scroll="d-create">read the creator guide</a></div>
   </div>
@@ -568,6 +575,11 @@ function drawExplore() {
 }
 
 // ----- flywheel -----
+// QUMINT vault page (vaults, fee waiver, rewards); stays dark until config.tokenFeatures is on.
+const qctx = { render, esc, toast, dgrid, seedGate, errText, rerender: () => rerender(), $, get page() { return page; } };
+P.qumint = QT.page(qctx);
+
+P.why = async () => { render(WHY.page(whyFlags())); };
 P.flywheel = async () => {
   render(`<div class="loading">reading the flywheel from ${C.NET}…</div>`);
   const F = C.FLY;
@@ -587,9 +599,9 @@ P.flywheel = async () => {
 <div><span class="lab g">flywheel</span><h1 class="wm">flywheel<span class="g">_</span></h1><p class="mut" style="margin-top:8px">qumint fee: ${fee} of every mint, ${sale} of every resale.</p></div>
 <section class="card pad stack sm"><span class="lab">where it goes</span>
 <div style="display:flex;height:34px;border-radius:9px;overflow:hidden;gap:2px">${seg(40, '#A58FE0', '40% treasury')}${seg(30, '#7FD8B4', '30% Quackers')}${seg(20, '#6E57C7', '20% buyback')}${seg(10, '#5BB8C4', '10%')}</div>
-<p class="mut sm">40% treasury · 30% Quantum Quackers holders · 20% buyback pot · 10% marketing. the program pays the Quackers 30% into an on-chain rewards pool, which starts paying holders once Quantum Quackers has sold out; the split wallet forwards the rest every hour.</p></section>
+<p class="mut sm">40% treasury · 30% Quantum Quackers holders · 20% buyback pot · 10% marketing. the program pays the Quackers 30% into an on-chain rewards pool, which starts paying holders once Quantum Quackers has sold out; the split wallet forwards the rest automatically.</p></section>
 ${C.TOKEN_MINT ? `<section class="card pad stack sm" id="tokcard"><span class="lab">QUMINT buyback and burn</span>
-<p class="sm">the 20% buyback pot buys QUMINT on the open market and burns it. the bot runs every hour, at a random time inside the hour, and every buy and burn is a public transaction from the buyback wallet${F.buyback ? ` <a href="${C.explorerAddr(F.buyback)}" target="_blank" rel="noopener"><code>${esc(C.short(F.buyback))}</code></a>` : ''}.</p>
+<p class="sm">the 20% buyback pot buys QUMINT on the open market and burns it. it runs automatically, and every buy and burn is a public transaction from the buyback wallet${F.buyback ? ` <a href="${C.explorerAddr(F.buyback)}" target="_blank" rel="noopener"><code>${esc(C.short(F.buyback))}</code></a>` : ''}.</p>
 <p class="sm">official QUMINT address: <a href="${C.explorerAddr(C.TOKEN_MINT)}" target="_blank" rel="noopener"><code>${esc(C.TOKEN_MINT)}</code></a> <button class="b2 sm" data-act="copyaddr" data-link="${esc(C.TOKEN_MINT)}">copy</button></p>
 <p class="mut sm">the only official address is the one on this site and on <a href="https://x.com/qumintdotfun">@qumintdotfun</a>. any other address is not ours. we never DM first. <a href="#/token">token details →</a></p></section>` : ''}
 <section class="stack sm"><span class="lab">live, read from chain</span>${dgrid([
@@ -662,7 +674,7 @@ P.docs = async () => {
 <li>optional: set when minting opens and a per-wallet limit (see <a href="#/docs" data-scroll="d-rules">mint rules</a>).</li>
 <li>launch. you pay a little SOL for on-chain storage. you get each mint price minus the platform's fee, and your full royalty on every resale here (minus what you share with holders).</li>
 </ol>
-<p><strong>edition</strong>: every NFT shares one image. <strong>generative</strong>: every NFT has its own json. NFT #1 gets <code>1.json</code>, #2 gets <code>2.json</code>, in mint order. name, art link, price, supply and royalty can't be changed after launch. the start time, per-wallet limit and allowlist can. the royalty and holder share are locked for good, so holders know the terms can't change under them.</p>
+<p><strong>edition</strong>: every NFT shares one image. <strong>generative</strong>: every NFT has its own json. NFT #1 gets <code>1.json</code>, #2 gets <code>2.json</code>, in mint order. name, art link, supply and royalty can't be changed after launch${C.HAS_SET_PRICE ? '; the creator can lower the price while it is minting, never raise it' : ', and neither can the price'}. the start time, per-wallet limit and allowlist can. the royalty and holder share are locked for good, so holders know the terms can't change under them.</p>
 <p><strong>art storage.</strong> uploads go to <a href="https://arweave.org" target="_blank" rel="noopener">arweave</a> through ar.io's turbo service, which keeps files for good. there's no qumint server in between. a throwaway upload key in your browser signs the files, so your wallet isn't asked once per file. files up to 100 KB each are free. ${C.IS_MAINNET ? 'larger files are paid in SOL from your wallet, in one transaction, before anything uploads.' : 'on testnet that free allowance is the limit (about 10 MB in total).'}</p>
 <p><strong>ipfs instead.</strong> pick <strong>ipfs · your own pinning key</strong> and paste a key from your own <a href="https://pinata.cloud" target="_blank" rel="noopener">pinata</a>, <a href="https://filebase.com" target="_blank" rel="noopener">filebase</a> or <a href="https://lighthouse.storage" target="_blank" rel="noopener">lighthouse</a> account. the files are pinned to that account and your collection points at <code>ipfs://…</code> links. the key goes from your browser straight to that service, never to qumint, and is only saved if you tick <em>remember</em>. the catch: ipfs files stay online only while someone pins them. if you unpin them or your plan lapses, your NFTs lose their art. arweave is paid once and kept for good. the allowlist file always goes to arweave (it's small and free there).</p>
 
@@ -715,7 +727,7 @@ P.docs = async () => {
 <li><strong>qumint fee:</strong> ${fee} of each mint and ${pl ? bpsPct(pl.saleFeeBps) : '1.5%'} of each resale. that's the only platform fee, the same for every collection.</li>
 <li><strong>creator royalty:</strong> every resale also pays the collection's royalty, set by its creator (0 to 25%${pl && pl.minTradeFeeBps ? `, at least ${bpsPct(pl.minTradeFeeBps)}` : ''}). all of it goes to the creator: qumint takes no cut. because resales only happen on qumint, it's always paid.</li>
 <li><strong>holder rewards:</strong> a creator can pass any part of their royalty to the holders of their collection. the royalty and holder share are set at launch and the program won't let anyone change them later. it builds up per NFT on-chain, and anyone can press "claim" on an NFT page: the SOL always goes to the NFT's current owner. when an NFT is sold or sent, its unclaimed rewards go to the old owner first.</li>
-<li><strong>where platform income goes:</strong> 40% treasury, 30% Quantum Quackers holders, 20% buyback pot, 10% marketing. the program pays ${pl ? bpsPct(10000 - pl.treasuryShareBps) : '30%'} to Quackers holders ${pl ? `<a href="${C.explorerAddr(pl.buyback.toBase58())}"><code>${C.short(pl.buyback)}</code></a>` : ''} and ${pl ? bpsPct(pl.treasuryShareBps) : '70%'} to a split wallet ${pl ? `<a href="${C.explorerAddr(pl.treasury.toBase58())}"><code>${C.short(pl.treasury)}</code></a>` : ''}. every hour it automatically sends 40 to the treasury, 20 to the buyback pot (held as SOL), 10 to marketing. the Quackers share collects in the pool from day one and is paid out, split evenly per duck, once the collection has sold out, so nobody gets a bigger slice by minting early.</li>
+<li><strong>where platform income goes:</strong> 40% treasury, 30% Quantum Quackers holders, 20% buyback pot, 10% marketing. the program pays ${pl ? bpsPct(10000 - pl.treasuryShareBps) : '30%'} to Quackers holders ${pl ? `<a href="${C.explorerAddr(pl.buyback.toBase58())}"><code>${C.short(pl.buyback)}</code></a>` : ''} and ${pl ? bpsPct(pl.treasuryShareBps) : '70%'} to a split wallet ${pl ? `<a href="${C.explorerAddr(pl.treasury.toBase58())}"><code>${C.short(pl.treasury)}</code></a>` : ''}. it automatically sends 40 to the treasury, 20 to the buyback pot (held as SOL), 10 to marketing. the Quackers share collects in the pool from day one and is paid out, split evenly per duck, once the collection has sold out, so nobody gets a bigger slice by minting early.</li>
 <li>solana network fees and a little rent for each NFT's seal record. no hidden fees.</li>
 </ul>
 
@@ -841,7 +853,7 @@ ${s.quiz.every((q) => q.pick === list[q.n]) ? '<button class="b1" data-act="tolo
 <h1 class="wm">seed backed up<span class="g">_</span></h1>
 <p>keep the paper somewhere safe and dry. you will need it to use qumint on a new browser or device.</p>
 <p class="mut">&gt; this browser also keeps a record of every seal it has used (${V.spentCount()} so far), so a seal can never sign two different things.</p>
-<div class="row"><a class="b1" href="#/mint">go mint</a><a class="b2" href="#/market">browse the market</a></div>
+${sessionStorage.getItem('qumint.return') ? `<div class="row"><a class="b1" href="${esc(sessionStorage.getItem('qumint.return'))}">back to your gift</a></div>` : `<div class="row"><a class="b1" href="#/mint">go mint</a><a class="b2" href="#/market">browse the market</a></div>`}
 </section>
 <details class="card pad"><summary>use a different seed in this browser</summary>
 <p class="mut">only if your current seed's NFTs are moved or you have its words on paper. this removes the encrypted copy from this browser.</p>
@@ -871,6 +883,7 @@ P.mint = async (arg) => {
   page.reveal = RV;
   const w = Wl.current().account;
   page.myMints = w && L.maxPerWallet ? await C.fetchWalletMints(L.address, Wl.pubkey()).catch(() => null) : null;
+  page.myFeeBps = w && QT.ON ? (await QT.waiverInfo(Wl.pubkey(), platform.feeBps)).feeBps : platform.feeBps;
   const ALC = await C.fetchAllowlist(L.address).catch(() => null);
   page.alPriceLamports = ALC && ALC.on ? ALC.priceLamports : null;
   const nowMs = Date.now();
@@ -906,6 +919,9 @@ P.mint = async (arg) => {
   if (isCreator && L.minted < L.maxSupply) creatorPanel += `<details class="card pad stack sm"><summary class="sm">creator: mint rules (${L.startTs * 1000 > Date.now() ? 'opens ' + new Date(L.startTs * 1000).toLocaleString() : 'open'} · ${L.maxPerWallet ? L.maxPerWallet + ' per wallet' : 'no wallet limit'})</summary>
     <p class="mut sm">a start time in the future pauses minting until then. clear it to open now.</p>
     <div class="row"><input id="mrstart" type="datetime-local" value="${localInput(L.startTs)}"><input id="mrper" inputmode="numeric" value="${L.maxPerWallet}" style="max-width:90px" aria-label="max per wallet"><span class="sm mut">per wallet</span><button class="b2 sm" data-act="setrules">save</button></div></details>`;
+  if (isCreator && L.minted < L.maxSupply && C.HAS_SET_PRICE) creatorPanel += `<details class="card pad stack sm"><summary class="sm">creator: price (${C.sol(L.priceLamports)} SOL)</summary>
+    <p class="mut sm">you can lower the public mint price while the collection is minting. the price can only go down: once lowered, it can't be raised back. a cut to under half the price, or to free, needs "lower" typed in the second box.</p>
+    <div class="row"><input id="newprice" inputmode="decimal" placeholder="new price in SOL" style="max-width:140px"><input id="pricecf" placeholder='type "lower" for big cuts' autocomplete="off" style="max-width:170px"><button class="b2 sm" data-act="setprice">lower the price</button></div></details>`;
   if (isCreator && L.minted < L.maxSupply) creatorPanel += `<details class="card pad stack sm"><summary class="sm">creator: allowlist (${ALC && ALC.on ? (alLive ? (alOpen ? 'open now' : 'opens ' + new Date(ALC.startTs * 1000).toLocaleString()) : 'closed: public mint is open') : 'off'})</summary>
     <p class="mut sm">wallets on the list mint before the public start${L.startTs * 1000 > nowMs ? ` (${new Date(L.startTs * 1000).toLocaleString()})` : ''}, at the allowlist price. ${L.startTs * 1000 > nowMs ? '' : '<strong>set a public start time in the future first</strong>, or the window has no time to run. '}saving replaces the whole list and publishes it.</p>
     <textarea id="alnew" rows="5" spellcheck="false" placeholder="one wallet per line, optionally: wallet, 3"></textarea>
@@ -923,7 +939,7 @@ P.mint = async (arg) => {
     : page.alErr ? `<button class="b1 off" disabled>allowlist unavailable</button>`
     : !alMe || !alMe.n ? '<button class="b1 off" disabled>this wallet is not on the allowlist</button>'
     : !alLeft ? `<button class="b1 off" disabled>allowlist mints used (${alMe.n} of ${alMe.n})</button>`
-    : `${mintPicker(ALC.priceLamports, true)}<button class="b1" data-act="mintal">allowlist mint${mintLbl(true)} · ${C.sol(ALC.priceLamports)} SOL${mintEach(true)}</button>`;
+    : `${mintPicker(ALC.priceLamports, true)}<button class="b1" data-act="mintal">allowlist mint${mintLbl(true)} · ${C.sol(myCost(ALC.priceLamports))} SOL${mintEach(true)}</button>${vaultNote(ALC.priceLamports)}`;
   const alCard = !alLive ? '' : `<div class="card pad stack sm alcard"><div class="between"><span class="lab g">allowlist ${alOpen ? 'open now' : 'phase'}</span><span class="badge ${alOpen ? 'ok' : ''}">${alOpen ? 'live' : 'soon'}</span></div>
       <p class="sm">${alOpen ? 'listed wallets can mint now' : 'listed wallets mint first, from ' + new Date(ALC.startTs * 1000).toLocaleString()} until the public mint opens ${new Date(L.startTs * 1000).toLocaleString()}. allowlist price <strong>${C.sol(ALC.priceLamports)} SOL</strong>.</p>
       ${w ? `<p class="sm ${alMe && alMe.n ? 'g' : 'mut'}">${page.alErr ? '⚠ ' + esc(page.alErr) : !alMe ? 'unlock your seed to check this wallet.' : alMe.n ? `✓ this wallet is on the list: ${alMe.n} mint${alMe.n > 1 ? 's' : ''}, ${alLeft} left.` : `this wallet isn't on the list (${alMe.total.toLocaleString('en-US')} wallets are). it can mint when the public opens.`}</p>` : '<p class="mut sm">connect a wallet to check if it is on the list.</p>'}
@@ -939,7 +955,7 @@ P.mint = async (arg) => {
   <div class="artbox big"${page.minted ? '' : ' data-cover'} data-meta="${esc(page.minted ? assetUri(L.uri, page.mintedNum) : collectionUri(L.uri))}">${nftArt(L.collection.toBase58())}</div>
   <div class="card pad"><span class="lab">locked at launch</span>
     <ul class="checks" style="margin-top:14px">
-      <li><span class="mut">name, art link, price, supply, royalty and holder share can't be changed by anyone.</span></li>
+      <li><span class="mut">${C.HAS_SET_PRICE ? 'name, art link, supply, royalty and holder share can\'t be changed by anyone. the price can never go up.' : 'name, art link, price, supply, royalty and holder share can\'t be changed by anyone.'}</span></li>
       <li><span class="mut">every NFT is minted frozen and guarded by seal #0 from the minter's own seed.</span></li>
       ${RV ? '<li><span class="mut">the art order is locked by the provenance hash above, before the first mint.</span></li>' : ''}
       <li><span class="mut">resales happen only on the qumint market, so the royalty is always paid.</span></li>
@@ -974,7 +990,7 @@ P.mint = async (arg) => {
     ${gate}
     ${rulesNote ? `<p class="sm">&gt; ${rulesNote}</p>` : ''}
     ${alCard}
-    ${alBtn ? alBtn : soldOut ? `<button class="b1 off" disabled>${RV && RV.revealed ? 'minting ended at the reveal' : 'sold out'}</button>` : notOpen ? '<button class="b1 off" disabled>not open yet</button>' : atLimit ? '<button class="b1 off" disabled>wallet limit reached</button>' : (w && V.isUnlocked() ? `${mintPicker(L.priceLamports, false)}<button class="b1" data-act="mint">mint ${mintN(false) > 1 ? mintN(false) + ' sealed NFTs' : 'sealed NFT'} · ${C.sol(L.priceLamports)} SOL${mintEach(false)}</button>` : '<button class="b1 off" disabled>finish steps 1 and 2 to mint</button>')}
+    ${alBtn ? alBtn : soldOut ? `<button class="b1 off" disabled>${RV && RV.revealed ? 'minting ended at the reveal' : 'sold out'}</button>` : notOpen ? '<button class="b1 off" disabled>not open yet</button>' : atLimit ? '<button class="b1 off" disabled>wallet limit reached</button>' : (w && V.isUnlocked() ? `${mintPicker(L.priceLamports, false)}<button class="b1" data-act="mint">mint ${mintN(false) > 1 ? mintN(false) + ' sealed NFTs' : 'sealed NFT'} · ${C.sol(myCost(L.priceLamports))} SOL${mintEach(false)}</button>${vaultNote(L.priceLamports)}` : '<button class="b1 off" disabled>finish steps 1 and 2 to mint</button>')}
     <p class="mut sm" id="status">&gt; you pay the price plus solana network fees.</p>`}
     ${creatorPanel}
   </div>
@@ -990,6 +1006,7 @@ P.mint = async (arg) => {
       ALC && ALC.on ? ['allowlist root · sha-256', hex(ALC.root), 'v', 2] : null,
       ['art link', `<a href="${esc(gateway(collectionUri(L.uri)))}">${esc(L.uri.length > 60 ? L.uri.slice(0, 58) + '…' : L.uri)}</a>`, '', RV ? 2 : 4]])}</div>
 </section>
+${WHY.strip('collector', whyFlags(), L.royaltyBps > 0 && L.holderShareBps > 0 ? +(L.holderShareBps / 100).toFixed(2) : 0)}
 <section class="stack gapt">
   <div class="sechead"><div><h2 class="wm">minted so far</h2><p class="mut">${L.minted} of ${L.maxSupply}, each one frozen and sealed.</p></div>${L.uri.endsWith('/') && !(RV && !RV.revealed) ? `<a class="b2 sm" href="#/rarity/${id}">rarity ranks &amp; traits →</a>` : RV && !RV.revealed ? '<span class="mut sm">rarity ranks show after the reveal</span>' : ''}</div>
   <div id="mintedgrid">${L.minted ? skelCards(Math.min(4, L.minted)) : '<div class="card note">nothing minted yet. be the first.</div>'}</div>
@@ -1157,10 +1174,13 @@ async function doMint() {
   try {
     const al = page.mintAl && page.alMe && page.alMe.n ? page.alMe : null;
     const n = mintN(!!al);
+    const wi = await QT.waiverInfo(Wl.pubkey(), platform.feeBps);
+    const wx = wi.accounts;
     { // each mint pays the creator and the platform fee wallets; an empty one would fail the mint
       const price = BigInt(al && page.alPriceLamports != null ? page.alPriceLamports : L.priceLamports);
-      const fee = price * BigInt(platform.feeBps) / 10000n, dev = fee * BigInt(platform.treasuryShareBps) / 10000n;
-      const bad = await C.emptyPayeeProblem([[L.creator, Number(price - fee), 'creator'], [platform.buyback, Number(fee - dev), 'rewards pool'], [platform.treasury, Number(dev), 'platform fee']]);
+      const base = price * BigInt(platform.feeBps) / 10000n; // the creator always gets price - the normal fee
+      const fee = price * BigInt(wi.feeBps) / 10000n, dev = fee * BigInt(platform.treasuryShareBps) / 10000n;
+      const bad = await C.emptyPayeeProblem([[L.creator, Number(price - base), 'creator'], [platform.buyback, Number(fee - dev), 'rewards pool'], [platform.treasury, Number(dev), 'platform fee']]);
       if (bad) throw new Error(bad);
     }
     say('building the mint' + (n > 1 ? `s (${n})` : '') + '…');
@@ -1168,7 +1188,9 @@ async function doMint() {
     for (let i = 0; i < n; i++) {
       const asset = Keypair.generate();
       const s0 = await V.sealKey(asset.publicKey, 0);
-      const mix = al ? C.ixMintAllowlist(Wl.pubkey(), L, asset.publicKey, platform, s0, al.n, al.proof) : C.ixMintSealed(Wl.pubkey(), L, asset.publicKey, platform, s0);
+      let mix = al ? C.ixMintAllowlist(Wl.pubkey(), L, asset.publicKey, platform, s0, al.n, al.proof) : C.ixMintSealed(Wl.pubkey(), L, asset.publicKey, platform, s0);
+      // A vault of this wallet lowers the platform fee: pass it along if it still fits in the transaction.
+      if (wx.length && Wl.fits([QT.withAccounts(new C.TransactionInstruction({ ...mix, keys: [...mix.keys] }), wx)], 2)) mix = QT.withAccounts(mix, wx);
       items.push({ ixs: [mix], signers: [asset], asset: asset.publicKey.toBase58(), s0 });
     }
     const res = n === 1 ? [{ sig: await Wl.send(items[0].ixs, items[0].signers, say) }] : await Wl.sendMany(items, say);
@@ -1196,6 +1218,9 @@ function mintMax(al = page.mintAl) {
 const mintN = (al) => Math.min(page.mintN || 1, mintMax(al));
 const mintLbl = (al) => (mintN(al) > 1 ? ' ×' + mintN(al) : '');
 const mintEach = (al) => (mintN(al) > 1 ? ' each' : '');
+// what this wallet pays per mint: a matured vault of its own lowers the platform fee (the discount is the minter's)
+const myCost = (priceLamports) => (page.platform && page.myFeeBps != null && page.myFeeBps < page.platform.feeBps ? QT.mintCost(priceLamports, page.platform.feeBps, page.myFeeBps) : BigInt(priceLamports));
+const vaultNote = (priceLamports) => (myCost(priceLamports) < BigInt(priceLamports) ? `<p class="sm g">your seal vault lowers the ${bpsPct(page.platform.feeBps)} platform fee to ${bpsPct(page.myFeeBps)}: you pay ${C.sol(myCost(priceLamports))} SOL per mint instead of ${C.sol(priceLamports)}. the creator gets the same.</p>` : '');
 function mintPicker(priceLamports, al) {
   const max = mintMax(al);
   const opts = MINT_CHOICES.filter((x) => x <= max); if (!opts.includes(max)) opts.push(max);
@@ -1203,7 +1228,7 @@ function mintPicker(priceLamports, al) {
   const n = Math.min(page.mintN || 1, max);
   if (opts.length < 2) return '';
   return `<div class="row mintn" role="group" aria-label="how many to mint"><span class="lab">how many</span>${opts.map((x) => `<button type="button" class="chip${x === n ? ' on' : ''}" data-act="mintn" data-n="${x}">${x}</button>`).join('')}
-    <span class="mut sm">${n > 1 ? `${C.sol(BigInt(priceLamports) * BigInt(n))} SOL total · one wallet approval` : ''}</span></div>`;
+    <span class="mut sm">${n > 1 ? `${C.sol(myCost(priceLamports) * BigInt(n))} SOL total · one wallet approval` : ''}</span></div>`;
 }
 
 // ----- launchpad -----
@@ -1220,7 +1245,7 @@ P.launch = async () => {
   };
   // keep what the creator already filled in (and picked files) when the wallet connects or changes
   const old = $('form[data-form=launch]');
-  render(LD.html(ctx));
+  render(`<a class="card pad gencall" href="#/generate"><span class="lab g">no art tools?</span> <strong>generate your collection here →</strong> <span class="mut sm">stack trait layers into a full set in your browser, then launch it.</span></a>` + LD.html(ctx) + WHY.strip('creator', whyFlags()));
   const f = $('form[data-form=launch]');
   const lockIfNoPlatform = (form) => { // platform not set up on this network: the program would refuse a launch anyway
     if (plat) return;
@@ -1604,7 +1629,7 @@ ${T ? `<section class="stack sm"><span class="lab">live, read from chain</span>$
 <section class="card pad stack sm"><span class="lab">facts</span><ul class="dots">
 <li><strong>supply:</strong> 1,000,000,000, fixed. nobody can mint more or freeze tokens.</li>
 <li><strong>trading fees:</strong> half goes to the buyback-and-burn wallet, half to development.</li>
-<li><strong>buyback and burn:</strong> 20% of qumint's platform income (the 1.5% fee on every mint and resale), plus that half of the trading fees, buys QUMINT on the open market every hour and burns it.${C.FLY.buyback ? ` every buy and burn is public: <a href="${C.explorerAddr(C.FLY.buyback)}" target="_blank" rel="noopener">buyback wallet</a>.` : ''} more on the <a href="#/flywheel">flywheel</a> page.</li>
+<li><strong>buyback and burn:</strong> 20% of qumint's platform income (the 1.5% fee on every mint and resale), plus that half of the trading fees, buys QUMINT on the open market and burns it, automatically.${C.FLY.buyback ? ` every buy and burn is public: <a href="${C.explorerAddr(C.FLY.buyback)}" target="_blank" rel="noopener">buyback wallet</a>.` : ''} more on the <a href="#/flywheel">flywheel</a> page.</li>
 </ul></section>
 <p class="mut sm">experimental and unaudited, like the rest of qumint.</p>
 </div>`);
@@ -1729,8 +1754,10 @@ P.nft = async (arg) => {
       <div class="row"><button class="b1" data-act="go">${act === 'buy' ? 'buy now' : 'break seal #' + n + ' and ' + (act === 'cancel' ? 'cancel' : act)}</button><button class="b2" data-act="stop">cancel</button></div>
       <p class="mut sm" id="status"></p></div>`;
   } else if (isOwner && !s.listed) {
-    actions = gate || (mineSeal ? `<div class="row"><button class="b1" data-act="send">send</button><button class="b2" data-act="list">list for sale</button></div>
-      <p class="mut sm">&gt; either one breaks seal #${n} for good and installs seal #${n + 1}.</p>`
+    const gp = !gate && !mineSeal ? await GF.pending(s).catch(() => null) : null;
+    actions = gate || (mineSeal ? `<div class="row"><button class="b1" data-act="send">send</button><button class="b2" data-act="list">list for sale</button>${C.HAS_GIFT ? `<a class="b2" href="#/gift/${asset.toBase58()}">gift</a>` : ''}</div>
+      <p class="mut sm">&gt; any of them breaks seal #${n} for good and installs seal #${n + 1}.</p>`
+      : gp ? giftBox(asset, gp)
       : `<div class="card note">your unlocked seed does not hold seal #${n} of this NFT. restore the seed that minted or bought it.</div>`);
   } else if (isOwner && s.listed) {
     actions = `<div class="card note">listed for <strong>${C.sol(s.priceLamports)} SOL</strong>.</div>` +
@@ -1798,6 +1825,123 @@ P.nft = async (arg) => {
   }).catch(() => {});
 };
 
+// ----- gift: turn a sealed NFT into a link; whoever opens it claims it with their own seal -----
+const xDm = (link, label) => `https://x.com/messages/compose?text=${encodeURIComponent(`${label ? label + ', ' : ''}i sent you a sealed NFT on qumint. open this to claim it with your own seal: ${link}`)}`;
+const xPost = (label) => `https://x.com/intent/tweet?text=${encodeURIComponent(`just sent ${label && label.startsWith('@') ? label : 'a friend'} a sealed NFT on @qumintdotfun. check your DMs.`)}`;
+function giftBox(asset, gp, title = 'gift waiting to be claimed') {
+  const id = asset.toBase58();
+  return `<div class="card pad stack sm"><span class="lab">${title}${gp.label ? ' · for ' + esc(gp.label) : ''}</span>
+    <div class="row"><code class="code" style="flex:1;min-width:0">${esc(gp.link)}</code><button type="button" class="b2 sm" data-act="copylink" data-link="${esc(gp.link)}">copy link</button></div>
+    <div class="row"><a class="b2 sm" href="${esc(xDm(gp.link, gp.label))}" target="_blank" rel="noopener">send by X DM</a><button type="button" class="b2 sm" data-act="giftback" data-id="${id}">take it back</button></div>
+    <p class="mut sm">&gt; the link is the gift: anyone who opens it can claim it. send it in a private message, never in a public post.</p>
+    <p class="mut sm" id="gs-${id}"></p></div>`;
+}
+P.gift = async (arg) => {
+  if (!C.HAS_GIFT) return render('<div class="narrow"><h1 class="wm">gifts are coming soon</h1></div>');
+  const me = Wl.pubkey();
+  const head = `<div class="stack sm"><h1 class="wm">send a gift<span class="g">_</span></h1>
+    <p class="mut">turn one of your sealed NFTs into a <strong>gift link</strong>. whoever opens it claims the NFT with a seal from their own seed. they don't need to send you a wallet address or a transfer code first.</p></div>`;
+  const shell2 = (body) => render(`<div class="narrow2 stack">${head}${body}</div>`);
+  if (!me) return shell2(`<div class="card pad stack sm"><p class="mut">connect your wallet to gift one of your NFTs.</p><button class="b1" data-act="wallet">connect wallet</button></div>`);
+  const gate = seedGate();
+  if (gate) return shell2(gate);
+  if (page.gmade) {
+    const m = page.gmade;
+    return shell2(`${giftBox(new PublicKey(m.asset), m, 'your gift link is ready')}
+      <div class="card pad stack sm"><span class="lab">tell people (without the link)</span>
+      <div class="row"><a class="b2 sm" href="${esc(xPost(m.label))}" target="_blank" rel="noopener">post on X</a><a class="b2 sm" href="#/nft/${esc(m.asset)}">view the NFT</a><button type="button" class="b2 sm" data-act="giftpick" data-id="">gift another</button></div>
+      <p class="mut sm">the public post mentions the gift but never contains the link.</p></div>`);
+  }
+  render(`<div class="loading">reading your NFTs on ${C.NET}…</div>`);
+  const seals = await C.fetchSeals();
+  const assets = await C.fetchAssets(seals.map((s) => s.asset));
+  const mine = seals.filter((s) => assets.get(s.asset.toBase58())?.owner.equals(me));
+  const rows = [];
+  for (const s of mine) {
+    const ok = hex(await V.sealKey(s.asset, Number(s.nonce))) === hex(s.currentSeal);
+    rows.push({ s, ok, gp: ok ? null : await GF.pending(s).catch(() => null) });
+  }
+  const want = page.gpick ?? arg ?? '';
+  const sel = rows.find((x) => x.ok && x.s.asset.toBase58() === want)?.s || null;
+  const tiles = rows.length ? `<div class="txgrid">${rows.map(({ s, ok, gp }) => {
+    const id = s.asset.toBase58(); const a = assets.get(id);
+    return `<button type="button" class="card txtile${sel && id === sel.asset.toBase58() ? ' on' : ''}" data-act="giftpick" data-id="${id}" ${ok ? '' : 'disabled'}>
+      <span class="artbox" data-meta="${esc(a?.uri || '')}">${nftArt(id)}</span><strong>${esc(a?.name || C.short(s.asset))}</strong>
+      <span class="mut sm">${gp ? 'gift waiting to be claimed' : !ok ? 'seal not in this seed' : s.listed ? 'listed: gifting cancels it' : 'seal #' + Number(s.nonce)}</span></button>`;
+  }).join('')}</div>` : `<div class="card note">this wallet owns no sealed NFTs on ${C.NET}.</div>`;
+  const waiting = rows.filter((x) => x.gp);
+  const pend = waiting.length ? `<section class="stack sm"><h2 class="wm">waiting to be claimed</h2>${waiting.map(({ s, gp }) => `<div class="stack sm"><strong>${esc(assets.get(s.asset.toBase58())?.name || C.short(s.asset))}</strong>${giftBox(s.asset, gp)}</div>`).join('')}</section>` : '';
+  const n = sel ? Number(sel.nonce) : 0;
+  const step2 = sel ? `<div class="card pad stack">
+      <span class="lab">2 · the gift</span>
+      <label><span class="lab">for (optional)</span><input id="glabel" placeholder="@their_x_handle or a name" maxlength="32" autocomplete="off" spellcheck="false"></label>
+      <p class="mut sm">just a label on the gift card. qumint can't check X accounts: whoever opens the link can claim it.</p>
+      <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="gfee" checked><span>pay their claim fees: ${C.sol(GF.GIFT_FEE)} SOL. they need no SOL to claim, and what's left over goes to them.</span></label>
+      <ol class="flow2">${['sign with seal #' + n + ' in your browser', 'post it on-chain (wallet approval 1)', 'install the gift seal' + ' (wallet approval 2)', 'send the link privately'].map((t, i) => `<li><span class="mark">${i + 1}</span>${t}</li>`).join('')}</ol>
+      <div class="row"><button class="b1" type="button" data-act="giftmake">make gift link</button></div>
+      <p class="mut sm" id="status">&gt; this breaks seal #${n}. the NFT stays in your wallet until someone claims it, and you can take it back until then.${sel.listed ? ' it also cancels the listing.' : ''}</p></div>` : '';
+  shell2(`<div class="card pad stack"><span class="lab">1 · pick an NFT</span>${tiles}</div>${step2}${pend}`);
+};
+async function doGiftMake() {
+  const st = $('#status'); const say = (t) => { if (st) st.textContent = '> ' + t; };
+  try {
+    const label = $('#glabel').value;
+    const r = await GF.make(new PublicKey(page.gpick ?? ((location.hash || '').split('/')[2] || '')), { label, payFees: $('#gfee').checked }, say);
+    page.gmade = { asset: (page.gpick ?? (location.hash || '').split('/')[2]), link: r.link, label: GF.cleanLabel(label) };
+    toast('gift link ready. send it in a private message.'); rerender();
+  } catch (e) { say(errText(e)); toast(errText(e), 'err'); }
+}
+async function doGiftBack(id) {
+  const st = $('#gs-' + id) || $('#status'); const say = (t) => { if (st) st.textContent = '> ' + t; };
+  if (!confirmText('take this gift back? its link stops working.')) return;
+  try {
+    const r = await GF.takeBack(new PublicKey(id), say);
+    if (r.claimedBy) toast(`too late: ${C.short(r.claimedBy)} claimed it a moment ago.`, 'err');
+    else toast('taken back. your own seed holds it again, and the old link is dead.');
+    page.gmade = null; rerender();
+  } catch (e) { say(errText(e)); toast(errText(e), 'err'); }
+}
+P.claim = async () => {
+  if (!C.HAS_GIFT) return render('<div class="narrow"><h1 class="wm">gifts are coming soon</h1></div>');
+  const g = GF.parseClaim(location.hash);
+  const shell2 = (body) => render(`<div class="narrow2 stack">${body}</div>`);
+  if (!g) return shell2(`<h1 class="wm">claim a gift<span class="g">_</span></h1><form class="card pad stack" data-form="claimlink"><label><span class="lab">gift link</span><input name="link" placeholder="paste the whole link you were sent" autocomplete="off" spellcheck="false"></label><button class="b1">open</button></form>`);
+  sessionStorage.setItem('qumint.return', location.hash);
+  render(`<div class="loading">reading this gift on ${C.NET}…</div>`);
+  await V.sealReady();
+  const info = await GF.inspect(g.asset, g.secret);
+  const id = g.asset.toBase58();
+  if (info.state === 'bad') return shell2(`<h1 class="wm">not a qumint gift</h1><p class="mut">no sealed NFT at that address on ${C.NET}. check the link.</p>`);
+  const a = info.a; const n = info.n;
+  const card = `<div class="row" style="gap:16px;align-items:center"><div class="artbox" style="width:120px;flex:none" data-meta="${esc(a?.uri || '')}">${nftArt(id)}</div>
+    <div class="stack sm"><strong>${esc(a?.name || C.short(g.asset))}</strong><span class="mut sm">from ${esc(a ? C.short(a.owner) : '?')} · ${n} seal${n === 1 ? '' : 's'} broken</span><a class="sm" href="#/nft/${id}">view the NFT</a></div></div>`;
+  const title = `<h1 class="wm">${g.label ? 'a sealed NFT for ' + esc(g.label) : 'someone sent you a sealed NFT'}<span class="g">_</span></h1>`;
+  if (info.state === 'mine') { sessionStorage.removeItem('qumint.return'); return shell2(`${title}${card}<div class="card note">it's yours. your seed holds its seal now.</div><div class="row"><a class="b1" href="#/nft/${id}">open it</a><a class="b2" href="#/seed">seed backup</a></div>`); }
+  if (info.state === 'gone') return shell2(`${title}${card}<div class="card note">this gift was already claimed or taken back. the link no longer works.</div>`);
+  if (info.state === 'claiming') return shell2(`${title}${card}<div class="card note">someone posted a claim with this link a moment ago. it is being finished now.</div><button class="b2" data-act="reload">check again</button>`);
+  const me = Wl.pubkey();
+  const gate = me ? seedGate() : '';
+  const steps = [
+    ['connect a solana wallet', !!me, me ? 'connected ' + esc(C.short(me)) : 'phantom, solflare or backpack. it will own the NFT.'],
+    ['set up your seed', !!me && !gate, 'your 24 words. they make the seal that guards this NFT. back them up on paper.'],
+    ['claim it', false, info.feePaid ? 'the sender paid the network fees. you need no SOL.' : 'you pay the network fees: about 0.003 SOL, most of it comes back.'],
+  ];
+  const list = `<ol class="flow2">${steps.map(([t, done, sub], i) => `<li><span class="mark">${done ? '✓' : i + 1}</span><div><div>${t}</div><div class="mut sm">${sub}</div></div></li>`).join('')}</ol>`;
+  const act = !me ? '<button class="b1" data-act="wallet">connect wallet</button>'
+    : gate || `<div class="row"><button class="b1" data-act="giftclaim">claim it</button></div><p class="mut sm" id="status">&gt; claiming breaks gift seal #${n} and installs your seal #${n + 1}. from then on only your seed can move it.</p>`;
+  shell2(`${title}${card}<div class="card pad stack">${list}${act}</div>
+    <p class="mut sm">sealed NFTs are frozen on-chain. a wallet alone can't move them: only the one-time seal from your seed can. qumint is experimental software.</p>`);
+};
+async function doGiftClaim() {
+  const g = GF.parseClaim(location.hash);
+  const st = $('#status'); const say = (t) => { if (st) st.textContent = '> ' + t; };
+  try {
+    const r = await GF.claim(g.asset, g.secret, say);
+    sessionStorage.removeItem('qumint.return');
+    toast(`claimed. your seal now guards it${r.change ? ` (and ${C.sol(r.change)} SOL of unused gift fee is yours)` : ''}.`); rerender();
+  } catch (e) { say(errText(e)); toast(errText(e), 'err'); }
+}
+
 // ----- transfer: send a sealed NFT to another wallet, or make a transfer code to receive one -----
 // A transfer code is "<wallet>:<next seal>": where the NFT goes, and the receiver's seal for its next step.
 const tcode = (wallet, seal) => `${wallet.toBase58()}:${bs58lib.encode(seal)}`;
@@ -1856,14 +2000,17 @@ P.transfer = async (arg) => {
   const assets = await C.fetchAssets(seals.map((s) => s.asset));
   const mine = seals.filter((s) => assets.get(s.asset.toBase58())?.owner.equals(me));
   const ready = [];
-  for (const s of mine) ready.push({ s, ok: !s.listed && hex(await V.sealKey(s.asset, Number(s.nonce))) === hex(s.currentSeal) });
+  for (const s of mine) {
+    const ok = !s.listed && hex(await V.sealKey(s.asset, Number(s.nonce))) === hex(s.currentSeal);
+    ready.push({ s, ok, gift: !ok && !s.listed && !!(await GF.pending(s).catch(() => null)) });
+  }
   const pick = page.txpick && ready.find((x) => x.s.asset.toBase58() === page.txpick && x.ok) ? page.txpick : null;
   const sel = pick ? ready.find((x) => x.s.asset.toBase58() === pick).s : null;
-  const tiles = ready.length ? `<div class="txgrid">${ready.map(({ s, ok }) => {
+  const tiles = ready.length ? `<div class="txgrid">${ready.map(({ s, ok, gift }) => {
     const id = s.asset.toBase58(); const a = assets.get(id);
     return `<button type="button" class="card txtile${id === pick ? ' on' : ''}" data-act="txpick" data-id="${id}" ${ok ? '' : 'disabled'}>
       <span class="artbox" data-meta="${esc(a?.uri || '')}">${nftArt(id)}</span><strong>${esc(a?.name || C.short(s.asset))}</strong>
-      <span class="mut sm">${s.listed ? 'listed: cancel first' : ok ? 'seal #' + Number(s.nonce) : 'seal not in this seed'}</span></button>`;
+      <span class="mut sm">${s.listed ? 'listed: cancel first' : ok ? 'seal #' + Number(s.nonce) : gift ? 'gift waiting to be claimed' : 'seal not in this seed'}</span></button>`;
   }).join('')}</div>` : `<div class="card note">this wallet owns no sealed NFTs on ${C.NET}.</div>`;
   const self = page.txself;
   const link = sel ? `${location.origin}${location.pathname}#/transfer/receive/${sel.asset.toBase58()}` : '';
@@ -2037,6 +2184,22 @@ async function doSetMintRules() {
     snap = null; toast('mint rules saved.'); rerender();
   } catch (e) { toast(errText(e), 'err'); }
 }
+async function doSetPrice() {
+  const L = page.launch;
+  try {
+    const v = ($('#newprice').value || '').trim();
+    if (!v) throw new Error('type the new price in SOL');
+    const p = C.toLamports(v);
+    if (p === BigInt(L.priceLamports)) throw new Error('the price is already ' + C.sol(L.priceLamports) + ' SOL');
+    if (p > BigInt(L.priceLamports)) throw new Error('the price can only go down. it is ' + C.sol(L.priceLamports) + ' SOL now: type a lower price.');
+    const old = BigInt(L.priceLamports);
+    if ((p === 0n || p * 2n < old) && ($('#pricecf')?.value || '').trim().toLowerCase() !== 'lower')
+      throw new Error('that cuts the price from ' + C.sol(old) + ' to ' + C.sol(p) + ' SOL' + (p === 0n ? ' (free)' : ', more than half') + '. it can never go back up. type "lower" in the second box to do it.');
+    if (!confirmText('lower the mint price from ' + C.sol(old) + ' to ' + C.sol(p) + ' SOL? this can\'t be undone: the price can never be raised back.')) return;
+    await Wl.send([C.ixSetPrice(Wl.pubkey(), L.address, p)], [], () => {});
+    snap = null; toast('price lowered to ' + C.sol(p) + ' SOL.'); rerender();
+  } catch (e) { toast(errText(e), 'err'); }
+}
 async function doBuy() {
   const { s, asset, launchAcc, platform } = page;
   const st = $('#status'); const say = (t) => { if (st) st.textContent = '> ' + t; };
@@ -2051,7 +2214,10 @@ async function doBuy() {
       if (bad) throw new Error(bad);
     }
     const mySeal = await V.sealKey(asset, Number(s.nonce) + 1);
-    await Wl.send([C.ixBuy(Wl.pubkey(), s, launchAcc, platform, s.priceLamports, mySeal)], [], say);
+    const bix = C.ixBuy(Wl.pubkey(), s, launchAcc, platform, s.priceLamports, mySeal);
+    // the resale fee waiver follows the SELLER's vault
+    const wx = await QT.waiverAccounts(s.seller, platform.saleFeeBps);
+    await Wl.send([wx.length && Wl.fits([QT.withAccounts(new C.TransactionInstruction({ ...bix, keys: [...bix.keys] }), wx)]) ? QT.withAccounts(bix, wx) : bix], [], say);
     toast('bought. your seal #' + (Number(s.nonce) + 1) + ' now guards it.'); page.act = null; rerender();
   } catch (e) { say(errText(e)); toast(errText(e), 'err'); }
 }
@@ -2064,6 +2230,7 @@ document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-act]'); if (!b || b.closest('#modal')) return;
   const a = b.dataset.act;
   const s = page;
+  if (a[0] === 'q' && await QT.onClick(a, b, qctx)) return;
   if (a === 'wallet') return walletButton();
   if (a === 'mintal') { s.mintAl = true; try { return await doMint(); } finally { s.mintAl = false; } }
   if (a === 'setal') return doSetAllowlist(false);
@@ -2096,6 +2263,7 @@ document.addEventListener('click', async (ev) => {
   if (a === 'finalizerev') return doFinalizeReveal();
   if (a === 'claim') return doClaim();
   if (a === 'setrules') return doSetMintRules();
+  if (a === 'setprice') return doSetPrice();
   if (a === 'revealone') return doRevealAll(page.s);
   if (a === 'verifyprov') return doVerifyProv();
   if (a === 'reload') return location.reload();
@@ -2103,6 +2271,10 @@ document.addEventListener('click', async (ev) => {
   if (a === 'txmode') { page.txself = b.dataset.self === '1'; return rerender(); }
   if (a === 'flashx') { flash = null; const f = $('#flash'); if (f) f.outerHTML = flashHtml(); return; }
   if (a === 'txsend') return doTxSend();
+  if (a === 'giftpick') { page.gpick = b.dataset.id; page.gmade = null; return rerender(); }
+  if (a === 'giftmake') return doGiftMake();
+  if (a === 'giftback') return doGiftBack(b.dataset.id);
+  if (a === 'giftclaim') return doGiftClaim();
   if (a === 'copyseed') {
     const w = page.words; if (!w) return;
     try {
@@ -2143,6 +2315,7 @@ document.addEventListener('submit', async (ev) => {
   try {
     if (k === 'unlock') return handleUnlock(f);
     if (k === 'rxlookup') { page.rxasset = f.nft.value.trim(); return rerender(); }
+    if (k === 'claimlink') { const v = f.link.value.trim(); if (!GF.parseClaim(v)) throw new Error("that isn't a whole gift link. ask the sender to copy it again."); location.hash = '#' + v.slice(v.indexOf('#') + 1); return; }
     if (k === 'resume') { page.words = await V.unlock(f.pw.value); page.step = 'words'; page.shown = false; return rerender(); }
     if (k === 'restore') {
       const words = f.words.value.trim().toLowerCase().split(/\s+/).join(' ');

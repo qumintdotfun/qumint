@@ -35,6 +35,7 @@ const DISC = {
   finalize_reveal: [50, 41, 16, 48, 114, 165, 131, 206],
   update_platform: [46, 78, 138, 189, 47, 163, 120, 85],
   set_mint_rules: [151, 143, 25, 78, 253, 52, 92, 193],
+  set_price: [16, 19, 182, 8, 149, 83, 72, 181],
   claim_rewards: [4, 144, 132, 71, 116, 23, 151, 80],
   distribute_pool: [197, 192, 111, 171, 18, 223, 180, 86],
   set_allowlist: [141, 30, 41, 131, 132, 7, 216, 134],
@@ -162,6 +163,13 @@ export function ixDistributePool(launchAddr) {
 // anti-bot rules: minting opens at startTs (unix seconds, 0 = now); maxPerWallet 0 = no limit.
 export function ixSetMintRules(creator, launchAddr, startTs, maxPerWallet) {
   return ix('set_mint_rules', [m(creator, true, false), m(launchAddr, false, true)], new W().u64(BigInt(startTs)).u16(maxPerWallet));
+}
+// creator lowers the public mint price (the program refuses a raise). Needs the program upgrade: config features.setPrice.
+export const HAS_SET_PRICE = !!(CFG.features && CFG.features.setPrice);
+// sealed gifting (site only, no program change): config features.gift turns on #/gift, #/claim and the gift button
+export const HAS_GIFT = !!(CFG.features && CFG.features.gift);
+export function ixSetPrice(creator, launchAddr, priceLamports) {
+  return ix('set_price', [m(creator, true, false), m(launchAddr, false, true)], new W().u64(BigInt(priceLamports)));
 }
 export const walletMintsPda = (launchAddr, wallet) =>
   PublicKey.findProgramAddressSync([new TextEncoder().encode('wallet'), launchAddr.toBytes(), wallet.toBytes()], PROGRAM_ID)[0];
@@ -403,7 +411,7 @@ export async function fetchUpgradeAuthority() {
 }
 export const explorerAddr = (a) => `https://explorer.solana.com/address/${a}${CQ}`;
 
-export { Transaction, Keypair, PublicKey, ComputeBudgetProgram };
+export { Transaction, TransactionInstruction, Keypair, PublicKey, ComputeBudgetProgram, SystemProgram };
 
 // A plain SOL payment below the rent minimum into a wallet with 0 lamports fails the whole
 // transaction ("insufficient funds for rent"). Check before sending. The minimum comes from the

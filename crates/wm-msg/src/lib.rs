@@ -24,6 +24,14 @@
 //! never be replayed on another program, another asset, or another seal.
 #![no_std]
 
+/// sha256 of `data` (shared so every client hashes the same way).
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    solana_sha256_hasher::hash(data).to_bytes()
+}
+
+pub mod vault;
+pub use vault::{VaultAction, VaultMessage};
+
 /// Version-1 domain tag. Changing any byte of the format means a new tag.
 pub const DOMAIN: &[u8; 18] = b"WINTERMINT/SEAL/v1";
 /// Length of a seal public key (solana-winternitz 0.3 `VerifyingKey`).

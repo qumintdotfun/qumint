@@ -171,8 +171,50 @@ fn main() {
             println!("  5. 11111111111111111111111111111111");
             println!("data (hex): {}", disc("set_rewards_pool").iter().map(|b| format!("{b:02x}")).collect::<String>());
         }
+        Some("token-config-tx") if args.len() == 7 => {
+            // QUMINT fee-waiver tiers. Amounts in WHOLE tokens (6 decimals). The mint is fixed for good once set.
+            let (admin, mint) = (pk(&args[1]), pk(&args[2]));
+            let whole = |s: &str| -> u64 { s.parse::<u64>().unwrap_or_else(|_| die("tier amounts are whole QUMINT")).checked_mul(1_000_000).unwrap_or_else(|| die("amount too big")) };
+            let (a1, f1, a2, f2) = (whole(&args[3]), num(&args[4], 1_000, "TIER1_FEE_BPS"), whole(&args[5]), num(&args[6], 1_000, "TIER2_FEE_BPS"));
+            if !(a1 > 0 && a2 > a1 && f2 < f1) { die("tier 2 must need more QUMINT than tier 1 and give a lower fee"); }
+            let config = Pubkey::find_program_address(&[b"token"], &program).0;
+            let mut data = disc("set_token_config").to_vec();
+            for (a, f) in [(a1, f1), (a2, f2)] { data.extend_from_slice(&a.to_le_bytes()); data.extend_from_slice(&f.to_le_bytes()); }
+            println!("program id: {program}");
+            println!("tiers: {} QUMINT vaulted -> {f1} bps, {} QUMINT -> {f2} bps", a1 / 1_000_000, a2 / 1_000_000);
+            println!("accounts (in order):");
+            println!("  1. {admin}  signer, writable (the Squads vault; pays ~0.0015 SOL rent once)");
+            println!("  2. {platform}");
+            println!("  3. {config}  writable (token config)");
+            println!("  4. {mint}  (QUMINT mint: can never change after this)");
+            println!("  5. 11111111111111111111111111111111");
+            println!("data (hex): {}", data.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        }
+        Some("rewards-open-tx") if args.len() == 4 => {
+            // Opens the QUMINT rewards pool of one collection (e.g. Quantum Quackers). Deposits only once it is sold out.
+            let (admin, collection, mint) = (pk(&args[1]), pk(&args[2]), pk(&args[3]));
+            let launch = Pubkey::find_program_address(&[b"launch", collection.as_ref()], &program).0;
+            let config = Pubkey::find_program_address(&[b"token"], &program).0;
+            let rewards = Pubkey::find_program_address(&[b"trewards", launch.as_ref()], &program).0;
+            let tok = pk("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+            let atap = pk("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+            let ata = Pubkey::find_program_address(&[rewards.as_ref(), tok.as_ref(), mint.as_ref()], &atap).0;
+            println!("program id: {program}");
+            println!("accounts (in order):");
+            println!("  1. {admin}  signer, writable (the Squads vault; pays ~0.004 SOL rent)");
+            println!("  2. {platform}");
+            println!("  3. {config}");
+            println!("  4. {mint}");
+            println!("  5. {launch}  (launch of collection {collection})");
+            println!("  6. {rewards}  writable");
+            println!("  7. {ata}  writable (its QUMINT account)");
+            println!("  8. {tok}");
+            println!("  9. {atap}");
+            println!(" 10. 11111111111111111111111111111111");
+            println!("data (hex): {}", disc("token_rewards_open").iter().map(|b| format!("{b:02x}")).collect::<String>());
+        }
         _ => {
-            eprintln!("usage:\n  qumint-admin show\n  qumint-admin init <ADMIN> <REWARDS|pool> <TREASURY> <MINT_FEE_BPS> <TREASURY_SHARE_BPS> <SALE_FEE_BPS> <MIN_ROYALTY_BPS>\n  qumint-admin update-tx <ADMIN> <BUYBACK> <TREASURY> <MINT_FEE_BPS> <TREASURY_SHARE_BPS> <SALE_FEE_BPS> <MIN_ROYALTY_BPS> <NEW_ADMIN>\n  qumint-admin pool-tx <ADMIN> <COLLECTION>");
+            eprintln!("usage:\n  qumint-admin show\n  qumint-admin init <ADMIN> <REWARDS|pool> <TREASURY> <MINT_FEE_BPS> <TREASURY_SHARE_BPS> <SALE_FEE_BPS> <MIN_ROYALTY_BPS>\n  qumint-admin update-tx <ADMIN> <BUYBACK> <TREASURY> <MINT_FEE_BPS> <TREASURY_SHARE_BPS> <SALE_FEE_BPS> <MIN_ROYALTY_BPS> <NEW_ADMIN>\n  qumint-admin pool-tx <ADMIN> <COLLECTION>\n  qumint-admin token-config-tx <ADMIN> <MINT> <TIER1_QUMINT> <TIER1_BPS> <TIER2_QUMINT> <TIER2_BPS>\n  qumint-admin rewards-open-tx <ADMIN> <COLLECTION> <MINT>");
             std::process::exit(2);
         }
     }

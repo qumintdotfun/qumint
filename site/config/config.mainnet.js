@@ -13,4 +13,8 @@ window.QUMINT_CONFIG = {
   hide: { creators: ['2pB3srkHC7nXSuGR63geu8a3wBw65d8p9QygL4jbATnp'], collections: [] },
   // launchers: if non-empty, only these wallets get the launch form and only their launches are listed.
   launchers: [],
+  // features.setPrice: creators can lower a live mint's price (never raise it).
+  features: { setPrice: true },
+  // tokenFeatures: Seal Vault page + vault fee discount (needs the on-chain TokenConfig).
+  tokenFeatures: true,
 };

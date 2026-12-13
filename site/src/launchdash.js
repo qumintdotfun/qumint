@@ -5,6 +5,7 @@ import { LINK_KINDS, readLinks } from './links.js';
 import { grid, artPal } from './art.js';
 import * as AL from './allowlist.js';
 import * as IPFS from './ipfs.js';
+const HSP = !!((globalThis.QUMINT_CONFIG || {}).features || {}).setPrice;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (s, r = document) => r.querySelector(s);
@@ -216,7 +217,7 @@ export function html(ctx) {
       <div><div class="lab">platform fee</div><div class="b" data-o="pfee">—</div></div>
       <div><div class="lab">you receive</div><div class="b g" data-o="net">—</div></div>
     </div></div>
-  <p class="lx-help">name, art link, price, supply, royalty and holder share are locked at launch and can't be changed after.</p>`;
+  <p class="lx-help">${HSP ? 'name, art link, supply, royalty and holder share are locked at launch and can\'t be changed after. you can lower the price later while it is minting (never raise it).' : 'name, art link, price, supply, royalty and holder share are locked at launch and can\'t be changed after.'}</p>`;
 
   const pFees = `<div class="lx-two">
     <div class="lx-range"><div class="between"><span class="lab">creator royalty on resales</span><b><input type="number" class="lx-num" name="royalty" min="${ctx.minTradePct || 0}" max="${TRADE_FEE_MAX}" step="0.01" value="5" inputmode="decimal" aria-label="creator royalty in percent" required>%</b></div>
@@ -250,7 +251,7 @@ export function html(ctx) {
   <p class="lx-help">start time, wallet limit and allowlist can be changed after launch from your collection page. a wallet limit slows bots but can't stop someone with many wallets. the start time and hidden reveal do most of the anti-snipe work.</p>`;
 
   const pReview = `<dl class="lx-rev" data-o="review"></dl>
-  <div class="card note">⚠ name, art, price, supply, royalty and holder share are locked at launch. qumint is experimental and unaudited.</div>
+  <div class="card note">⚠ ${HSP ? 'name, art, supply, royalty and holder share are locked at launch. you can lower the price while it is minting, never raise it.' : 'name, art, price, supply, royalty and holder share are locked at launch.'} qumint is experimental and unaudited.</div>
   <p class="lx-help">keep at least 0.001 SOL in your creator wallet. solana won't pay into a completely empty wallet if the payment is smaller than its rent minimum, so with a tiny mint price the first mints can fail until your wallet holds a little SOL.</p>
   <p class="lx-help">you pay a little ${ctx.isMainnet ? '' : 'devnet '}SOL for on-chain storage${ctx.isMainnet ? ', plus arweave storage for files over 100 KB' : ''}. your wallet asks you to confirm once the art is up.</p>
   ${ctx.wallet ? '<button class="b1" data-wb data-o="launchbtn">launch collection</button>' : '<button class="b1" data-wb type="button" data-act="wallet">connect a wallet to launch</button>'}`;

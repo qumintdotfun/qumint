@@ -63,7 +63,7 @@ const NOT_LISTED: (&str, u32) = ("NotListed", 6010);
 const PRICE_CHANGED: (&str, u32) = ("PriceChanged", 6011);
 const NOT_ALLOWED: (&str, u32) = ("NotAllowed", 6012);
 const NOTHING_TO_CLAIM: (&str, u32) = ("NothingToClaim", 6016);
-/// The rewards pool only pays out once its collection has sold out.
+/// Added Dec 10 (v8): the rewards pool only pays out once its collection has sold out.
 const STILL_MINTING: (&str, u32) = ("StillMinting", 6022);
 /// Anchor's own account checks: wrong address, wrong seeds, wrong owner, not the right kind of account.
 const ACCOUNT_CHECK: &[(&str, u32)] = &[

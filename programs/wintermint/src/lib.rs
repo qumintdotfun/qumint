@@ -24,6 +24,10 @@ use wm_msg::{Action, SealMessage, SEAL_LEN};
 
 pub mod rules;
 use rules::*;
+pub mod token_rules;
+pub mod token;
+use token::*;
+use token_rules::{WaiverTier, WAIVER_TIERS};
 
 // Placeholder. On your computer, `anchor keys sync` replaces it with your program's real address.
 declare_id!("A4qiiHiNFffqmD4bJxNVKNrPnUkARqVoE1jG4RGEuLoZ");
@@ -176,6 +180,20 @@ pub mod wintermint {
         Ok(())
     }
 
+    /// The creator lowers the public mint price while the collection is still minting.
+    /// Every change is logged as an event.
+    pub fn set_price(ctx: Context<SetMintRules>, price_lamports: u64) -> Result<()> {
+        let l = &mut ctx.accounts.launch;
+        require!(l.minted < l.max_supply, WmError::SoldOut);
+        // Lower-only: mint_sealed carries no "at most this price" argument, so a raise could land
+        // between a minter signing and their mint confirming and charge them the higher price.
+        require!(price_lamports < l.price_lamports, WmError::PriceUnchanged);
+        let old_price = l.price_lamports;
+        l.price_lamports = price_lamports;
+        emit!(PriceChanged { launch: l.key(), old_price, new_price: price_lamports });
+        Ok(())
+    }
+
     /// Mint a sealed NFT. The minter brings their first seal: `seal_key(asset, 0)`.
     pub fn mint_sealed(ctx: Context<MintSealed>, initial_seal: [u8; SEAL_LEN]) -> Result<()> {
         require_top_level()?;
@@ -195,7 +213,9 @@ pub mod wintermint {
         }
         let price = ctx.accounts.launch.price_lamports;
         let seal_bump = ctx.bumps.seal;
-        do_mint(ctx.accounts, seal_bump, price, initial_seal)
+        let base_bps = ctx.accounts.platform.fee_bps;
+        let fee_bps = fee_for(base_bps, &ctx.accounts.minter.key(), ctx.remaining_accounts)?;
+        do_mint(ctx.accounts, seal_bump, price, base_bps, fee_bps, initial_seal)
     }
 
     /// The creator sets up (or changes) the allowlist: a Merkle root of
@@ -245,7 +265,42 @@ pub mod wintermint {
         )?;
         let price = ctx.accounts.allowlist.price_lamports;
         let seal_bump = ctx.bumps.m.seal;
-        do_mint(&mut ctx.accounts.m, seal_bump, price, initial_seal)
+        let base_bps = ctx.accounts.m.platform.fee_bps;
+        let fee_bps = fee_for(base_bps, &minter, ctx.remaining_accounts)?;
+        do_mint(&mut ctx.accounts.m, seal_bump, price, base_bps, fee_bps, initial_seal)
+    }
+
+    // ---------- QUMINT (see token.rs) ----------
+
+    /// Admin: set the QUMINT mint (once; locked after) and the fee waiver tiers.
+    pub fn set_token_config(ctx: Context<SetTokenConfig>, tiers: [WaiverTier; WAIVER_TIERS]) -> Result<()> {
+        token::set_token_config(ctx, tiers)
+    }
+    /// Open a Seal Vault guarded by `initial_seal` = seal_key(vault, 0).
+    pub fn vault_open(ctx: Context<VaultOpen>, id: [u8; 32], initial_seal: [u8; SEAL_LEN]) -> Result<()> {
+        token::vault_open(ctx, id, initial_seal)
+    }
+    pub fn vault_deposit(ctx: Context<VaultDeposit>, amount: u64) -> Result<()> {
+        token::vault_deposit(ctx, amount)
+    }
+    pub fn vault_stage(ctx: Context<VaultStage>, nonce: u64, action: VaultSealAction, signature: Vec<u8>) -> Result<()> {
+        token::vault_stage(ctx, nonce, action, signature)
+    }
+    pub fn vault_execute(ctx: Context<VaultExecute>) -> Result<()> {
+        token::vault_execute(ctx)
+    }
+    pub fn vault_close_intent(ctx: Context<VaultCloseIntent>) -> Result<()> {
+        token::vault_close_intent(ctx)
+    }
+    /// Admin: open a QUMINT rewards pool for a collection (Quantum Quackers).
+    pub fn token_rewards_open(ctx: Context<TokenRewardsOpen>) -> Result<()> {
+        token::token_rewards_open(ctx)
+    }
+    pub fn token_rewards_deposit(ctx: Context<TokenRewardsDeposit>, amount: u64) -> Result<()> {
+        token::token_rewards_deposit(ctx, amount)
+    }
+    pub fn token_rewards_claim(ctx: Context<TokenRewardsClaim>) -> Result<()> {
+        token::token_rewards_claim(ctx)
     }
 
     /// Step 1: post a seal-signed action. The signature is checked here.
@@ -380,10 +435,12 @@ pub mod wintermint {
             .ok_or(WmError::NotCoreAsset)?;
         require!(owner == seal.seller.to_bytes(), WmError::WrongRecipient);
 
+        // The seller pays the platform fee, so the seller's vault can lower it.
+        let sale_fee_bps = fee_for(ctx.accounts.platform.sale_fee_bps, &seal.seller, ctx.remaining_accounts)?;
         let split = split_trade(
             seal.price_lamports,
             ctx.accounts.launch.royalty_bps,
-            ctx.accounts.platform.sale_fee_bps,
+            sale_fee_bps,
             ctx.accounts.launch.holder_share_bps,
         )
         .ok_or(WmError::Math)?;
@@ -1225,11 +1282,13 @@ fn require_top_level() -> Result<()> {
 }
 
 /// Pays the price (platform fee + creator), creates the frozen Core asset and its seal.
-fn do_mint<'info>(a: &mut MintSealed<'info>, seal_bump: u8, price: u64, initial_seal: [u8; SEAL_LEN]) -> Result<()> {
+fn do_mint<'info>(a: &mut MintSealed<'info>, seal_bump: u8, price: u64, base_bps: u16, fee_bps: u16, initial_seal: [u8; SEAL_LEN]) -> Result<()> {
     let launch = &a.launch;
     let number = launch.minted + 1;
-    let (fee, to_creator) = split_mint(price, a.platform.fee_bps)
-        .ok_or(WmError::Math)?;
+    // The creator always gets the price minus the normal platform fee. A minter whose vault
+    // lowers the fee (`fee_bps` <= `base_bps`) pays that much less: the discount is the minter's.
+    let (_, to_creator) = split_mint(price, base_bps).ok_or(WmError::Math)?;
+    let (fee, _) = split_mint(price, fee_bps).ok_or(WmError::Math)?;
 
     pay_fee(
         &a.minter.to_account_info(),
@@ -1348,6 +1407,13 @@ pub struct AllowlistSet {
 }
 
 #[event]
+pub struct PriceChanged {
+    pub launch: Pubkey,
+    pub old_price: u64,
+    pub new_price: u64,
+}
+
+#[event]
 pub struct MintRulesSet {
     pub launch: Pubkey,
     pub start_ts: i64,
@@ -1402,6 +1468,16 @@ pub enum WmError {
     AllowlistClosed,
     #[msg("This collection is still minting: its rewards pool pays out once minting has finished")]
     StillMinting,
+    #[msg("The new price must be lower than the current price")]
+    PriceUnchanged,
+    #[msg("The QUMINT mint is already set and can never change")]
+    MintLocked,
+    #[msg("This vault is locked until its unlock time")]
+    VaultLocked,
+    #[msg("A lock can only be extended, and at most a year ahead")]
+    BadLock,
+    #[msg("Token rewards start once the collection is sold out")]
+    NotSoldOut,
 }
 
 #[cfg(test)]

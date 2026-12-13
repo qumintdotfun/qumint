@@ -70,3 +70,48 @@ pub fn sign(words: &str, program_id: &[u8], asset: &[u8], nonce: u64, tag: u8, a
     }
     Ok(sig.to_vec())
 }
+
+// ---------- Seal Vault (QUMINT) ----------
+// Vault tag 1 = Withdraw (amount, recipient, next seal), tag 2 = SetLock (lock_until in `amount` as i64, next seal).
+// The vault address plays the role of the asset: its seal at nonce n is seal_key(words, vault, n).
+
+fn build_vault(program_id: &[u8], vault: &[u8], nonce: u64, tag: u8, amount: i64, recipient: &[u8], next_seal: &[u8]) -> Result<wm_msg::VaultMessage, JsError> {
+    use wm_msg::VaultAction;
+    let action = match tag {
+        1 if amount >= 0 => VaultAction::Withdraw { amount: amount as u64, recipient: arr32(recipient, "recipient")?, next_seal: seal41(next_seal)? },
+        2 => VaultAction::SetLock { lock_until: amount, next_seal: seal41(next_seal)? },
+        _ => return Err(JsError::new("unknown vault action")),
+    };
+    Ok(wm_msg::VaultMessage { program_id: arr32(program_id, "program id")?, vault: arr32(vault, "vault")?, nonce, action })
+}
+
+/// Digest of a vault message, for the site's spend record (record it BEFORE signing).
+#[wasm_bindgen]
+pub fn vault_message_digest(program_id: &[u8], vault: &[u8], nonce: u64, tag: u8, amount: i64, recipient: &[u8], next_seal: &[u8]) -> Result<Vec<u8>, JsError> {
+    Ok(build_vault(program_id, vault, nonce, tag, amount, recipient, next_seal)?.digest().to_vec())
+}
+
+/// The 849-byte vault seal signature. Deterministic.
+#[wasm_bindgen]
+pub fn sign_vault(words: &str, program_id: &[u8], vault: &[u8], nonce: u64, tag: u8, amount: i64, recipient: &[u8], next_seal: &[u8]) -> Result<Vec<u8>, JsError> {
+    let msg = build_vault(program_id, vault, nonce, tag, amount, recipient, next_seal)?;
+    let seed = seed_from_words(words)?;
+    let sig = seed.sign_vault_unguarded(&msg).map_err(|_| JsError::new("signing failed"))?;
+    if !wm_seal::verify_vault(&seed.seal_key(&msg.vault, nonce), &msg, &sig) {
+        return Err(JsError::new("self-check failed"));
+    }
+    Ok(sig.to_vec())
+}
+
+/// Vault id k for this seed: sha256("QUMINT/VAULT-ID" || seal_key(words, "QUMINT/VAULT-ID" padded, k)).
+/// Derived from the words, so a restored seed finds its vaults again (k = 0, 1, 2...).
+#[wasm_bindgen]
+pub fn vault_id(words: &str, k: u64) -> Result<Vec<u8>, JsError> {
+    let mut tag = [0u8; 32];
+    tag[..15].copy_from_slice(b"QUMINT/VAULT-ID");
+    let pk = seed_from_words(words)?.seal_key(&tag, k);
+    let mut buf = Vec::with_capacity(15 + pk.len());
+    buf.extend_from_slice(b"QUMINT/VAULT-ID");
+    buf.extend_from_slice(&pk);
+    Ok(wm_msg::sha256(&buf).to_vec())
+}

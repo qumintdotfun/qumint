@@ -12,7 +12,8 @@
     "@solana/web3.js": "^1.99.0",
     "@wallet-standard/app": "^1.1.1",
     "buffer": "^6.0.3",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "@scure/bip39": "^2.5.0"
   },
   "devDependencies": {
     "crypto-browserify": "^3.12.1",

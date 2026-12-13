@@ -151,6 +151,112 @@ export function sign(words, program_id, asset, nonce, tag, a, price, next_seal) 
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v9;
 }
+
+/**
+ * The 849-byte vault seal signature. Deterministic.
+ * @param {string} words
+ * @param {Uint8Array | number[]} program_id
+ * @param {Uint8Array | number[]} vault
+ * @param {bigint} nonce
+ * @param {number} tag
+ * @param {bigint} amount
+ * @param {Uint8Array | number[]} recipient
+ * @param {Uint8Array | number[]} next_seal
+ * @returns {Uint8Array}
+ */
+export function sign_vault(words, program_id, vault, nonce, tag, amount, recipient, next_seal) {
+    const val6 = BigInt.asIntN(64, nonce);
+    const val7 = +tag;
+    const val8 = BigInt.asIntN(64, amount);
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4;
+    try {
+        ptr0 = passStringToWasm0(words, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(program_id, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray8ToWasm0(vault, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passArray8ToWasm0(recipient, wasm.__wbindgen_malloc);
+        len3 = WASM_VECTOR_LEN;
+        ptr4 = passArray8ToWasm0(next_seal, wasm.__wbindgen_malloc);
+        len4 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 1, 1); }
+        if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.sign_vault(ptr0, len0, ptr1, len1, ptr2, len2, val6, val7, val8, ptr3, len3, ptr4, len4);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v9 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v9;
+}
+
+/**
+ * Vault id k for this seed: sha256("QUMINT/VAULT-ID" || seal_key(words, "QUMINT/VAULT-ID" padded, k)).
+ * Derived from the words, so a restored seed finds its vaults again (k = 0, 1, 2...).
+ * @param {string} words
+ * @param {bigint} k
+ * @returns {Uint8Array}
+ */
+export function vault_id(words, k) {
+    const val2 = BigInt.asIntN(64, k);
+    const ptr0 = passStringToWasm0(words, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.vault_id(ptr0, len0, val2);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v3;
+}
+
+/**
+ * Digest of a vault message, for the site's spend record (record it BEFORE signing).
+ * @param {Uint8Array | number[]} program_id
+ * @param {Uint8Array | number[]} vault
+ * @param {bigint} nonce
+ * @param {number} tag
+ * @param {bigint} amount
+ * @param {Uint8Array | number[]} recipient
+ * @param {Uint8Array | number[]} next_seal
+ * @returns {Uint8Array}
+ */
+export function vault_message_digest(program_id, vault, nonce, tag, amount, recipient, next_seal) {
+    const val5 = BigInt.asIntN(64, nonce);
+    const val6 = +tag;
+    const val7 = BigInt.asIntN(64, amount);
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    try {
+        ptr0 = passArray8ToWasm0(program_id, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(vault, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray8ToWasm0(recipient, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passArray8ToWasm0(next_seal, wasm.__wbindgen_malloc);
+        len3 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.vault_message_digest(ptr0, len0, ptr1, len1, val5, val6, val7, ptr2, len2, ptr3, len3);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v8 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v8;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,

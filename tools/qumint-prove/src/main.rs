@@ -29,6 +29,8 @@ use solana_transaction::Transaction;
 use wm_msg::{Action, SealMessage, SEAL_LEN};
 use wm_seal::{Seed, SpendGuard};
 
+mod token_checks;
+
 const RPC: &str = "https://api.devnet.solana.com";
 const LAMPORTS_PER_SOL: u64 = 1_000_000_000;
 
@@ -265,6 +267,13 @@ fn ix_set_mint_rules(p: &Pubkey, creator: &Pubkey, collection: &Pubkey, start_ts
     let mut data = disc("set_mint_rules").to_vec();
     data.extend_from_slice(&start_ts.to_le_bytes());
     data.extend_from_slice(&max_per_wallet.to_le_bytes());
+    Instruction { program_id: *p, accounts: vec![AccountMeta::new_readonly(*creator, true), w(launch)], data }
+}
+
+fn ix_set_price(p: &Pubkey, creator: &Pubkey, collection: &Pubkey, price: u64) -> Instruction {
+    let launch = pda(p, &[b"launch", collection.as_ref()]);
+    let mut data = disc("set_price").to_vec();
+    data.extend_from_slice(&price.to_le_bytes());
     Instruction { program_id: *p, accounts: vec![AccountMeta::new_readonly(*creator, true), w(launch)], data }
 }
 
@@ -878,6 +887,20 @@ fn main() {
     c.check("9h creator raises the limit to 2; the wallet can mint once more", r.is_ok(), r.as_ref().map(|s| ex(s)).unwrap_or_else(|e| short(e)));
     let r = mint9(&c, &buyer, &buyer_h);
     c.check("9h ...and no more", r.as_ref().err().map(|e| e.contains("0x1782")).unwrap_or(false), r.as_ref().err().map(|e| short(e)).unwrap_or_else(|| "it went through!".into()));
+    // the creator can only LOWER the price (a raise could overcharge a minter mid-flight); nobody else can change it
+    let price_now = |c: &Ctx| c.rpc.get_account_data(&launch9).ok().and_then(|d| d.get(72..80).map(|b| u64::from_le_bytes(b.try_into().unwrap()))).unwrap_or(0);
+    let r = c.send(&[ix_set_price(&program, &seller.pubkey(), &mc, LAMPORTS_PER_SOL / 50)], &seller, &[]);
+    let p9 = price_now(&c);
+    c.check("9i creator can't raise the price 0.01 -> 0.02 SOL", r.as_ref().err().map(|e| e.contains("0x1787")).unwrap_or(false) && p9 == LAMPORTS_PER_SOL / 100, format!("price still {p9} lamports; {}", r.as_ref().err().map(|e| short(e)).unwrap_or_else(|| "it went through!".into())));
+    let r = c.send(&[ix_set_price(&program, &seller.pubkey(), &mc, LAMPORTS_PER_SOL / 100)], &seller, &[]);
+    c.check("9i same price again is refused", r.as_ref().err().map(|e| e.contains("0x1787")).unwrap_or(false), r.as_ref().err().map(|e| short(e)).unwrap_or_else(|| "it went through!".into()));
+    let r = c.send(&[ix_set_price(&program, &buyer.pubkey(), &mc, LAMPORTS_PER_SOL / 1000)], &buyer, &[]);
+    c.check("9j only the creator can change the price", r.is_err(), r.as_ref().err().map(|e| short(e)).unwrap_or_else(|| "it went through!".into()));
+    let r = c.send(&[ix_set_price(&program, &seller.pubkey(), &mc, LAMPORTS_PER_SOL / 250)], &seller, &[]);
+    let p9 = price_now(&c);
+    c.check("9k creator lowers the price 0.01 -> 0.004 SOL", r.is_ok() && p9 == LAMPORTS_PER_SOL / 250, format!("price now {p9} lamports"));
+    let r = mint9(&c, &seller, &seller_h);
+    c.check("9l minting still works at the new price", r.is_ok(), r.as_ref().map(|s| ex(s)).unwrap_or_else(|e| short(e)));
 
     // ---- 10. allowlist mint ----
     c.log("\n-- 10. allowlist --");
@@ -973,6 +996,9 @@ fn main() {
     c.check("11f each NFT claims an even share (3 minted)", r.is_ok() && b1 - b0 + 1 >= share && b1 - b0 <= share, format!("owner +{} (share {share}) {}", b1 as i128 - b0 as i128, r.as_ref().err().map(|e| short(e)).unwrap_or_default()));
     let r = c.send(&[ix_dist(rlaunch)], &buyer, &[]);
     c.check("11g nothing left to move twice", r.is_err(), r.as_ref().err().map(|e| short(e)).unwrap_or_else(|| "it went through!".into()));
+
+    // ---- 12. QUMINT token features ----
+    token_checks::run(&mut c, &program, &d, &seller, &buyer, &mut seller_h, &mut buyer_h, &rc);
     finish(c)
 }
 

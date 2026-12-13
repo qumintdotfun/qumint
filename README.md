@@ -46,6 +46,23 @@ applies it.
 
 Sealed NFTs trade on Qumint's own market. Other marketplaces can't move them.
 
+### Mint price
+
+A creator can lower a live mint's price with `set_price`. The price can never be
+raised, so a buyer never pays more than the price they saw.
+
+### Seal Vault
+
+QUMINT can be held in a Seal Vault: a program-owned token account that only the
+vault's seal can move. Like an NFT, every withdrawal is a seal-signed message that
+rotates the seal. A vault can also be locked until a date.
+
+QUMINT that has sat in vaults for 24 hours lowers the platform fee on mints for
+the vault's owner (the minter pays less; the creator's share is unchanged). The
+tiers live in the on-chain `TokenConfig`, which only the platform admin (the
+Squads multisig) can change. The vault message format is in
+[`crates/wm-msg/src/vault.rs`](crates/wm-msg/src/vault.rs).
+
 ## What's in here
 
 | Folder | What it is |
@@ -54,14 +71,18 @@ Sealed NFTs trade on Qumint's own market. Other marketplaces can't move them.
 | `crates/wm-msg` | The exact bytes a seal signs. Shared by the program and every client. |
 | `crates/wm-seal` | Seal key derivation, signing, verification and `SpendGuard`. |
 | `tools/seal-wasm` | `wm-seal` compiled to WebAssembly for the browser. |
+| `tools/upgrade` | Builds the mainnet upgrade with the mainnet program id written in, and checks the id inside a built `.so`. |
 | `tools/qumint-prove` | Devnet test suite (`qumint-prove`), attack tests (`qumint-hostile`) and an admin helper that prints multisig transactions (`qumint-admin`). |
 | `site` | The web client: in-browser seeds and seals, launch, mint, market, transfer. |
 
 Program instructions: `init_platform`, `update_platform`, `create_launch`,
-`set_mint_rules`, `set_allowlist`, `mint_sealed`, `mint_allowlist`,
+`set_mint_rules`, `set_price`, `set_allowlist`, `mint_sealed`, `mint_allowlist`,
 `stage_intent`, `execute_intent`, `buy`, `close_intent`, `commit_reveal`,
 `reveal`, `finalize_reveal`, `reveal_asset`, `set_rewards_pool`,
-`distribute_pool`, `claim_rewards`.
+`distribute_pool`, `claim_rewards`, and for the Seal Vault: `set_token_config`,
+`vault_open`, `vault_deposit`, `vault_stage`, `vault_execute`,
+`vault_close_intent`, `token_rewards_open`, `token_rewards_deposit`,
+`token_rewards_claim`.
 
 The program's upgrade authority is a 2-of-3 Squads multisig.
 
@@ -104,20 +125,22 @@ cd tools/seal-wasm
 wasm-pack build --target web --release --out-dir ../../site/seal --out-name qumint_seal_wasm
 ```
 
-## Verified build
+## Checking the deployed program
 
-The current mainnet deployment was built with `cargo build-sbf --arch v3` on
-Agave 4.4.2 from this source. The next program upgrade will be a
-[verified build](https://solana.com/docs/programs/verified-builds) (Docker,
-`solana-verify`), so explorers can show the program as verified and anyone can
-check it with:
+The current mainnet program was built from this source with
+`sh tools/upgrade/build-upgrade.sh` (`cargo build-sbf --arch v3`, no cargo
+features, Agave 4.4.2) and deployed through the Squads multisig. It is not yet a
+Docker [verified build](https://solana.com/docs/programs/verified-builds); that is
+planned for a later upgrade.
+
+To compare the live program with your own build:
 
 ```bash
-cargo install solana-verify --locked
-solana-verify get-program-hash -um A4qiiHiNFffqmD4bJxNVKNrPnUkARqVoE1jG4RGEuLoZ
-solana-verify verify-from-repo -um --program-id A4qiiHiNFffqmD4bJxNVKNrPnUkARqVoE1jG4RGEuLoZ \
-  <this repo's URL> --commit-hash <commit> --library-name wintermint --arch v3
+solana program dump -um A4qiiHiNFffqmD4bJxNVKNrPnUkARqVoE1jG4RGEuLoZ live.so
+sha256sum live.so out/mainnet.so
 ```
+
+Byte-for-byte matches need the same toolchain versions.
 
 ## Security
 
